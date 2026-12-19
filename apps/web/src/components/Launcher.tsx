@@ -613,7 +613,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
             </ul>
             {unchecked && (
               <p className="text-[13px] text-on-band-muted">
-                We haven't checked these size rules against official notices
+                Not every size rule here is checked against an official notice
                 yet. Each form page shows where its rule came from.
               </p>
             )}

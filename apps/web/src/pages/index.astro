@@ -29,6 +29,7 @@ const scriptOf = (lang: string) => (lang === "bn" ? "beng" : "deva") as "deva" |
 // "Checked" is shown only when true; the unchecked state is said once, above the form list.
 const checkedText = (verifiedAt: string | null) => (verifiedAt ? ` · Checked ${formatDate(verifiedAt)}` : "");
 const allChecked = presets.every((p) => p.verifiedAt);
+const noneChecked = presets.every((p) => !p.verifiedAt);
 
 // Search reads real presets only: names in English and in the form's own script, country, kind.
 const entries: SearchEntry[] = [
@@ -154,7 +155,9 @@ const tries = [
         {
           allChecked
             ? "Each form shows its official source and the date we checked it."
-            : "We haven't checked these size rules against official notices yet. Each form shows where its rule came from."
+            : noneChecked
+              ? "We haven't checked these size rules against official notices yet. Each form shows where its rule came from."
+              : "Not every size rule here is checked against an official notice yet. Each form shows where its rule came from, and the date if we checked it."
         }
       </p>
       <div class="mt-5 grid gap-5">
