@@ -153,6 +153,8 @@ export default function CameraSheet({
       sampler.current?.dispose();
       dialog.current?.close();
     };
+    // Mount-only: opening the dialog and the first camera start happen once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The review's object URL lives as long as the review.
@@ -179,6 +181,8 @@ export default function CameraSheet({
       last = next;
     }, SAMPLE_MS);
     return () => clearInterval(id);
+    // Restart sampling only when the camera view starts or stops; the frame shape is fixed per sheet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.kind]);
 
   // The countdown: one tick a second, words for screen readers, beeps at 3, 2, 1.
@@ -192,6 +196,8 @@ export default function CameraSheet({
     }
     if (timer.phase === "fire") void capture();
     return undefined;
+    // Runs once per timer step; the beep setting is read as it is at that step.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timer]);
 
   async function capture() {
