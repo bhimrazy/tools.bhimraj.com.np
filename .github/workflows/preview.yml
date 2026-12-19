@@ -1,6 +1,6 @@
 name: Vercel Preview
 
-# Deploys each push to a ready-for-review PR from this repository and comments the URL.
+# Deploys each push to a ready-for-review PR from this repository and puts the URL in its description.
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
@@ -93,6 +93,15 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           URL: ${{ steps.deploy.outputs.url }}
           SHA: ${{ github.event.pull_request.head.sha }}
+        # Writes the URL into the description's "**Preview:**" line (appended if the line is missing).
+        # The body is handled as data only: read from the API, edited by awk, sent back as JSON.
         run: |
-          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none \
-            --body "**Preview:** $URL (commit \`${SHA:0:7}\`)"
+          line="**Preview:** $URL (commit \`${SHA:0:7}\`)"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > body.md
+          if grep -q '^\*\*Preview:\*\*' body.md; then
+            LINE="$line" awk '/^\*\*Preview:\*\*/ { print ENVIRON["LINE"]; next } { print }' body.md > new.md
+          else
+            { cat body.md; printf '\n\n%s\n' "$line"; } > new.md
+          fi
+          jq -n --rawfile body new.md '{body: $body}' |
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR" --input - > /dev/null
