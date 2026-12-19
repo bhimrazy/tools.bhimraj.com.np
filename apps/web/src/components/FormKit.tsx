@@ -108,6 +108,8 @@ export function FormKit({
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
+    // Rebuild the zip only when the results change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
   const downloadAll = zipUrl && (
