@@ -47,3 +47,37 @@ test("an unchecked size rule says so, with a glyph and a word", async ({
     page.getByRole("link", { name: "Report a different rule" }).first(),
   ).toBeVisible();
 });
+
+test("a kit says not checked once per upload and never prints research notes", async ({
+  page,
+}) => {
+  await page.goto("/forms/np/psc/lok-sewa-application");
+  await expect(
+    page.getByText("Rule not checked yet. Check your notice."),
+  ).toHaveCount(2);
+  await expect(page.getByText("Not checked yet.", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(page.locator("main")).not.toContainText("Unconfirmed");
+  await expect(page.locator("main")).not.toContainText("u.S.");
+});
+
+test("a kit result shows the measured size, bytes, format and pixels", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/forms/np/psc/lok-sewa-application");
+  const photo = page.locator("section#photo");
+  await pickFile(
+    photo,
+    await makeImage(page, { name: "me.jpg", width: 1500, height: 2000 }),
+  );
+  await expect(
+    photo.getByRole("listitem").filter({ hasText: /^Size / }),
+  ).toHaveText(/^Size [\d.]+ KB \(\d{1,3}(,\d{3})* bytes\)$/, {
+    timeout: 60_000,
+  });
+  await expect(photo.getByText("300 × 350 px", { exact: true })).toBeVisible();
+  await expect(photo.getByText("JPG", { exact: true })).toBeVisible();
+  await expect(photo.getByText("Meets our rule").first()).toBeVisible();
+});
