@@ -99,6 +99,19 @@ test("getPreset and groupByCountry", () => {
   expect([...groupByCountry().keys()]).toEqual(["NP", "US", "BD"]);
 });
 
+test("DV entry photo matches the DV-2026 instructions", () => {
+  const p = getPreset("us-state-dept-dv-lottery-entry-photo");
+  expect(p?.rule).toEqual({
+    format: "image/jpeg",
+    fit: "cover",
+    width: 600,
+    height: 600,
+    maxBytes: kbToMaxBytes(240),
+    background: "#ffffff",
+  });
+  expect(p?.source?.url).toStartWith("https://www.govinfo.gov/");
+});
+
 test("data passes the zod schema", () => {
   expect(validatePresets(presets)).toHaveLength(presets.length);
 });
