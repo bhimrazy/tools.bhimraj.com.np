@@ -61,7 +61,14 @@ const kitUploads: KitUpload[] = uploads.map((preset) => {
     checkedOn: preset.verifiedAt ? formatDate(preset.verifiedAt) : null,
     reportUrl: reportRuleUrl(getUploadName(preset), uploadPath(preset)),
     ...(preset.guide && {
-      guide: { head: preset.guide.head.range, eyesFromBottom: preset.guide.eyesFromBottom.range },
+      // A band read on its source draws as a rule; an unchecked one is labelled as a guide.
+      guide: {
+        head: { range: preset.guide.head.range, checked: preset.guide.head.verifiedAt !== null },
+        eyesFromBottom: {
+          range: preset.guide.eyesFromBottom.range,
+          checked: preset.guide.eyesFromBottom.verifiedAt !== null,
+        },
+      },
     }),
   };
 });

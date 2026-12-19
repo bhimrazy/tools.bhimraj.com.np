@@ -1,12 +1,18 @@
 import type { Size } from "./image-size";
 import { MAX_CANVAS_PIXELS } from "./layout";
 
-/** Official framing ranges, as fractions (0–1) of the photo's height (a preset's `guide`). */
+/** One cited range, as fractions (0–1) of the photo's height, and whether it was read on its source. */
+export interface GuideRange {
+  range: readonly [number, number];
+  checked: boolean;
+}
+
+/** A form's framing ranges (a preset's `guide`). */
 export interface GuideRanges {
   /** Head height, bottom of the chin to the top of the hair. */
-  head: readonly [number, number];
+  head: GuideRange;
   /** Eye line, measured up from the bottom edge. */
-  eyesFromBottom: readonly [number, number];
+  eyesFromBottom: GuideRange;
 }
 
 /** An ellipse in fractions of the frame: `cx`/`rx` of its width, `cy`/`ry` of its height. */
@@ -19,12 +25,14 @@ export interface Oval {
 
 /** What the camera draws over the viewfinder, which has exactly the saved photo's shape. */
 export interface CaptureGuide {
-  /** True when every figure comes from the form's own source. */
+  /** True when the figures come from the form's sources rather than our generic outline. */
   official: boolean;
+  /** The head outlines' figures were read on their source. */
+  headChecked: boolean;
   /** Frame width / height. */
   aspect: number;
   /** The eye-line band, as fractions of the height from the top; null without official figures. */
-  eyeBand: { top: number; bottom: number } | null;
+  eyeBand: { top: number; bottom: number; checked: boolean } | null;
   /** Head outlines: the smallest and largest allowed head, or one generic outline. */
   heads: Oval[];
   /** The official bands in the saved photo's pixels, counted from the top. */
@@ -55,17 +63,23 @@ export function computeGuide(size: Size, ranges?: GuideRanges): CaptureGuide {
   if (!ranges)
     return {
       official: false,
+      headChecked: false,
       aspect,
       eyeBand: null,
       heads: [oval(GENERIC_HEAD_CENTRE, GENERIC_HEAD, aspect)],
       px: null,
     };
-  const [eyeLo, eyeHi] = ranges.eyesFromBottom;
-  const [headLo, headHi] = ranges.head;
-  const eyeBand = { top: 1 - eyeHi, bottom: 1 - eyeLo };
+  const [eyeLo, eyeHi] = ranges.eyesFromBottom.range;
+  const [headLo, headHi] = ranges.head.range;
+  const eyeBand = {
+    top: 1 - eyeHi,
+    bottom: 1 - eyeLo,
+    checked: ranges.eyesFromBottom.checked,
+  };
   const eyeLine = (eyeBand.top + eyeBand.bottom) / 2;
   return {
     official: true,
+    headChecked: ranges.head.checked,
     aspect,
     eyeBand,
     heads: [oval(eyeLine, headLo, aspect), oval(eyeLine, headHi, aspect)],

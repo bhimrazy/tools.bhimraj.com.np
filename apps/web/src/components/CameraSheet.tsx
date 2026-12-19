@@ -38,7 +38,8 @@ import {
   type FrameSampler,
   HINT_TEXT,
 } from "../lib/frame-sampler";
-import { CaptureGuide, guideCaption } from "./CaptureGuide";
+import { formatFramingCheck, formatGuideCaption } from "../lib/guide-caption";
+import { CaptureGuide } from "./CaptureGuide";
 import { CaptureIntro, isIntroSeen, markIntroSeen } from "./CaptureIntro";
 
 export interface CameraSheetProps {
@@ -90,6 +91,7 @@ export default function CameraSheet({
         : { kind: "intro" },
   );
   const [facing, setFacing] = useState<Facing>("user");
+  const [canSwitch, setCanSwitch] = useState(false);
   const [hasTorch, setHasTorch] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [seconds, setSeconds] = useState<TimerSeconds>(0);
@@ -101,29 +103,43 @@ export default function CameraSheet({
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const camera = useRef<Camera | null>(null);
+  const starting = useRef<AbortController | null>(null);
+  /** Bumped whenever the camera is stopped or restarted: async work from an older start is dropped. */
   const attempt = useRef(0);
+  const shutter = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const cameraHeading = useRef<HTMLHeadingElement>(null);
   const beeper = useRef<Beeper | null>(null);
   const sampler = useRef<FrameSampler | null>(null);
   const getSampler = () => (sampler.current ??= createFrameSampler());
 
-  const stopCamera = () => {
-    attempt.current++;
+  const releaseCamera = () => {
     camera.current?.dispose();
     camera.current = null;
+  };
+  const stopCamera = () => {
+    attempt.current++;
+    starting.current?.abort();
+    starting.current = null;
+    releaseCamera();
   };
 
   async function start(f: Facing) {
     stopCamera();
     const mine = attempt.current;
+    const ctrl = new AbortController();
+    starting.current = ctrl;
     setFacing(f);
     setTorchOn(false);
     setHasTorch(false);
     setHint(null);
+    setSaid("Starting the camera…");
     setView({ kind: "starting" });
     try {
       const cam = await createCamera({
         facing: f,
         video: video.current!,
+        signal: ctrl.signal,
         onStop: () => {
           camera.current = null;
           dispatch({ type: "cancel" });
@@ -131,11 +147,19 @@ export default function CameraSheet({
         },
       });
       if (mine !== attempt.current) return cam.dispose();
+      starting.current = null;
       camera.current = cam;
+      setFacing(cam.facing);
+      setCanSwitch(cam.canSwitch);
       setHasTorch(cam.hasTorch);
+      setSaid("Camera on.");
       setView({ kind: "live" });
     } catch (err) {
-      if (mine !== attempt.current) return;
+      if (
+        mine !== attempt.current ||
+        (err instanceof DOMException && err.name === "AbortError")
+      )
+        return;
       setView({
         kind: "error",
         code: err instanceof CameraError ? err.code : "failed",
@@ -201,18 +225,33 @@ export default function CameraSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timer]);
 
+  // Focus follows the view: the heading while the camera starts, the shutter once it is on,
+  // Cancel during the countdown.
+  useEffect(() => {
+    if (view.kind === "starting") cameraHeading.current?.focus();
+    else if (view.kind === "live")
+      (timer.phase === "counting" ? cancelButton : shutter).current?.focus();
+    // Only on a change of view or countdown, never on each tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.kind, timer.phase === "counting"]);
+
   async function capture() {
     const cam = camera.current;
+    const mine = attempt.current;
     if (!cam) return dispatch({ type: "fired" });
     try {
       const bitmap = await cam.captureFrame(aspect);
+      // Closed or restarted while the frame was read: drop it.
+      if (mine !== attempt.current) return bitmap.close();
       // The photo is taken: the camera light goes off now, not when the sheet closes.
-      stopCamera();
+      releaseCamera();
       if (beepOn) beeper.current?.beep("shutter");
       if ("vibrate" in navigator) navigator.vibrate(30);
       const shot =
         getSampler().read(bitmap, 0, 0, bitmap.width, bitmap.height)[0] ?? null;
       const file = await toPhotoFile(bitmap);
+      // Closed while encoding: no object URL is made, so none can leak.
+      if (mine !== attempt.current) return;
       setSaid("Photo taken.");
       setView({
         kind: "review",
@@ -221,6 +260,7 @@ export default function CameraSheet({
         hint: shot,
       });
     } catch {
+      if (mine !== attempt.current) return;
       stopCamera();
       setView({ kind: "error", code: "failed" });
     } finally {
@@ -233,6 +273,7 @@ export default function CameraSheet({
     dispatch({ type: "start", seconds });
   };
   const counting = timer.phase === "counting";
+  const timerBusy = timer.phase !== "idle";
   const cancelCount = () => {
     dispatch({ type: "cancel" });
     setSaid("Timer cancelled.");
@@ -272,8 +313,8 @@ export default function CameraSheet({
         else close();
       }}
       onKeyDown={(e) => {
-        // During the countdown any key but Tab cancels it.
-        if (counting && e.key !== "Tab" && e.key !== "Shift") {
+        // Enter or Space cancels the countdown from anywhere (Escape arrives as `cancel` above).
+        if (counting && !e.repeat && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           cancelCount();
         }
@@ -304,7 +345,11 @@ export default function CameraSheet({
           <IconButton label="Close camera" onClick={close}>
             <X aria-hidden="true" />
           </IconButton>
-          <h2 className="min-w-0 flex-1 truncate px-1 text-base font-[650]">
+          <h2
+            ref={cameraHeading}
+            tabIndex={-1}
+            className="min-w-0 flex-1 truncate px-1 text-base font-[650]"
+          >
             {title}
           </h2>
           {hasTorch && (
@@ -312,7 +357,11 @@ export default function CameraSheet({
               <Flashlight aria-hidden="true" />
             </IconButton>
           )}
-          <IconButton label="How to take a good photo" onClick={showTips}>
+          <IconButton
+            label="How to take a good photo"
+            onClick={showTips}
+            disabled={timerBusy}
+          >
             <CircleHelp aria-hidden="true" />
           </IconButton>
         </div>
@@ -352,6 +401,7 @@ export default function CameraSheet({
             )}
             {counting && (
               <button
+                ref={cancelButton}
                 type="button"
                 onClick={cancelCount}
                 className="absolute inset-0 grid cursor-pointer place-content-center justify-items-center gap-4 bg-image-scrim/30"
@@ -375,7 +425,7 @@ export default function CameraSheet({
         </div>
 
         <p className="px-4 pt-2 text-center text-[13px] text-on-image/85">
-          {guideCaption(guide)}
+          {formatGuideCaption(guide)}
         </p>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-1.5 justify-self-start">
@@ -383,7 +433,7 @@ export default function CameraSheet({
               variant="ghost"
               className={cn(onImage, "h-11 gap-1.5 px-3")}
               onClick={() => setSeconds(nextTimerChoice(seconds))}
-              disabled={counting}
+              disabled={timerBusy}
               aria-label={`Self-timer: ${seconds ? `${seconds} seconds` : "off"}`}
             >
               <Timer aria-hidden="true" />
@@ -404,9 +454,10 @@ export default function CameraSheet({
             )}
           </div>
           <button
+            ref={shutter}
             type="button"
             onClick={shoot}
-            disabled={view.kind !== "live" || timer.phase !== "idle"}
+            disabled={view.kind !== "live" || timerBusy}
             aria-label={
               seconds ? `Take photo in ${seconds} seconds` : "Take photo"
             }
@@ -414,18 +465,22 @@ export default function CameraSheet({
           >
             <span className="size-[54px] rounded-full bg-on-image" />
           </button>
-          <IconButton
-            className="justify-self-end"
-            label={
-              other === "user"
-                ? "Switch to front camera"
-                : "Switch to back camera"
-            }
-            onClick={() => void start(other)}
-            disabled={view.kind !== "live" || counting}
-          >
-            <SwitchCamera aria-hidden="true" />
-          </IconButton>
+          {canSwitch ? (
+            <IconButton
+              className="justify-self-end"
+              label={
+                other === "user"
+                  ? "Switch to front camera"
+                  : "Switch to back camera"
+              }
+              onClick={() => void start(other)}
+              disabled={view.kind !== "live" || timerBusy}
+            >
+              <SwitchCamera aria-hidden="true" />
+            </IconButton>
+          ) : (
+            <span />
+          )}
         </div>
       </div>
 
@@ -572,6 +627,8 @@ function Notice({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <div className="flex h-full flex-col bg-paper text-ink">
       <div className="flex min-h-14 items-center justify-end px-2">
@@ -588,7 +645,9 @@ function Notice({
         role="alert"
         className="grid content-start gap-2 px-4 pt-4 pb-6 md:px-6"
       >
-        <h2 className="t-h2">{title}</h2>
+        <h2 ref={heading} tabIndex={-1} className="t-h2">
+          {title}
+        </h2>
         <p className="text-[15px] text-ink-2">{text}</p>
       </div>
       <div className="flex flex-wrap gap-2 px-4 md:px-6">{children}</div>
@@ -623,12 +682,12 @@ function Review({
   useEffect(() => heading.current?.focus(), []);
   const checks = guide.official
     ? [
-        "Eyes inside the band, head between the two outlines",
+        formatFramingCheck(guide),
         "No glasses; both eyes open, neutral face",
         "Plain white or off-white background",
       ]
     : [
-        "Head inside the outline, looking straight at the camera",
+        formatFramingCheck(guide),
         "Both eyes open, neutral face",
         "Plain, light background",
       ];

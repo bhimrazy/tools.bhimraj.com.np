@@ -3,7 +3,10 @@ import { computeGuide, getViewfinderCrop, HEAD_WIDTH_RATIO } from "./guide";
 import { MAX_CANVAS_PIXELS } from "./layout";
 
 // The DV figures as the preset states them (packages/presets/src/data/us.ts).
-const DV = { head: [0.5, 0.69], eyesFromBottom: [0.56, 0.69] } as const;
+const DV = {
+  head: { range: [0.5, 0.69], checked: true },
+  eyesFromBottom: { range: [0.56, 0.69], checked: true },
+} as const;
 
 test("DV on 600 × 600: eye band 186–264 px from the top, head 300–414 px", () => {
   const g = computeGuide({ width: 600, height: 600 }, DV);
@@ -16,6 +19,20 @@ test("DV on 600 × 600: eye band 186–264 px from the top, head 300–414 px", 
   });
   expect(g.eyeBand?.top).toBeCloseTo(0.31);
   expect(g.eyeBand?.bottom).toBeCloseTo(0.44);
+});
+
+test("an unchecked band keeps its place but says it is not checked", () => {
+  const g = computeGuide(
+    { width: 600, height: 600 },
+    { ...DV, eyesFromBottom: { range: [0.56, 0.69], checked: false } },
+  );
+  expect(g.official).toBe(true);
+  expect(g.headChecked).toBe(true);
+  expect(g.eyeBand).toMatchObject({ checked: false });
+  expect(g.px?.eyeTop).toBe(186);
+  expect(computeGuide({ width: 600, height: 600 }, DV).eyeBand?.checked).toBe(
+    true,
+  );
 });
 
 test("DV head outlines are the smallest and largest head, centred on the eye line", () => {

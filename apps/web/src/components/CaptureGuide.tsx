@@ -1,4 +1,6 @@
 import type { CaptureGuide as Guide } from "@tools/image/guide";
+import { cn } from "cn";
+import { formatEyeLabel } from "../lib/guide-caption";
 
 /**
  * The framing guide drawn over the camera view and the captured photo: SVG in the saved photo's own
@@ -57,7 +59,11 @@ export function CaptureGuide({
                   x2={width}
                   y1={y * height}
                   y2={y * height}
-                  className={line}
+                  // Dashed while its figures are not checked against the source.
+                  className={cn(
+                    line,
+                    !guide.eyeBand?.checked && "[stroke-dasharray:6_4]",
+                  )}
                 />
               </g>
             ))}
@@ -88,15 +94,9 @@ export function CaptureGuide({
           // Client-only (the camera renders after a tap), so the CSP's style-src is not involved.
           style={{ top: `${eyeLine * 100}%` }}
         >
-          Eyes
+          {formatEyeLabel(guide)}
         </span>
       )}
     </>
   );
 }
-
-/** The one line under the frame that says what the guide is. */
-export const guideCaption = (guide: Guide) =>
-  guide.official
-    ? "Eyes inside the band. Top of hair to chin between the two outlines."
-    : "Guide, not an official size. Fit your head inside the outline.";

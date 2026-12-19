@@ -29,7 +29,6 @@ function toCameraError(err: unknown): CameraError {
     case "OverconstrainedError":
       return new CameraError("no_camera");
     case "NotReadableError":
-    case "AbortError":
       return new CameraError("in_use");
     default:
       return new CameraError("failed");
@@ -42,7 +41,10 @@ export const hasCameraApi = () =>
   typeof navigator.mediaDevices?.getUserMedia === "function";
 
 export interface Camera {
+  /** The camera actually opened, where the browser says; else the one asked for. */
   readonly facing: Facing;
+  /** More than one camera, so switching can do something. */
+  readonly canSwitch: boolean;
   /** The track offers a torch (mostly back cameras on Android). */
   readonly hasTorch: boolean;
   setTorch(on: boolean): Promise<void>;
@@ -55,20 +57,41 @@ export interface Camera {
 interface CameraOptions {
   facing: Facing;
   video: HTMLVideoElement;
-  /** The camera stopped by itself: the page was hidden, or the track ended. */
+  /** The camera stopped by itself: the page was hidden, or the track ended or stayed muted. */
   onStop: (reason: "hidden" | "ended") => void;
+  /** Aborting stops the stream, even one that arrives after the abort, and rejects with AbortError. */
+  signal: AbortSignal;
+}
+
+/** How long a muted track (another app took the camera, an iOS interruption) may stay muted. */
+const MUTE_GRACE_MS = 800;
+
+const isFacing = (v: unknown): v is Facing =>
+  v === "user" || v === "environment";
+
+async function countCameras(): Promise<number> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter((d) => d.kind === "videoinput").length;
+  } catch {
+    return 1;
+  }
 }
 
 /**
  * Opens the camera into `video`. Video only (no microphone), at up to 1080p, so a still is taken
- * from a frame rather than a full-sensor photo. Tracks stop on dispose, page hide or tab switch.
+ * from a frame rather than a full-sensor photo. Tracks stop on dispose, abort, page hide or tab switch.
  */
 export async function createCamera({
   facing,
   video,
   onStop,
+  signal,
 }: CameraOptions): Promise<Camera> {
   if (!hasCameraApi()) throw new CameraError("unsupported");
+  const aborted = () =>
+    new DOMException("Camera start cancelled", "AbortError");
+  if (signal.aborted) throw aborted();
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -81,44 +104,70 @@ export async function createCamera({
       },
     });
   } catch (err) {
+    if (signal.aborted) throw aborted();
     throw toCameraError(err);
   }
   const [track] = stream.getVideoTracks();
   let disposed = false;
   let wakeLock: WakeLockSentinel | null = null;
+  let muteTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Declarations, so dispose() can remove them before they are added.
+  function stopBy(reason: "hidden" | "ended") {
+    if (disposed) return;
+    dispose();
+    onStop(reason);
+  }
+  function onVisibility() {
+    if (document.visibilityState === "hidden") stopBy("hidden");
+  }
+  function onPageHide() {
+    stopBy("hidden");
+  }
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    clearTimeout(muteTimer);
     for (const t of stream.getTracks()) t.stop();
-    video.srcObject = null;
+    // A newer start may already own the element.
+    if (video.srcObject === stream) video.srcObject = null;
     void wakeLock?.release().catch(() => {});
     wakeLock = null;
     document.removeEventListener("visibilitychange", onVisibility);
     removeEventListener("pagehide", onPageHide);
+    signal.removeEventListener("abort", dispose);
   };
-  const stopBy = (reason: "hidden" | "ended") => {
-    if (disposed) return;
+  // Closed or restarted while the permission prompt was up: this stream is not wanted.
+  if (signal.aborted) {
     dispose();
-    onStop(reason);
-  };
-  const onVisibility = () => {
-    if (document.visibilityState === "hidden") stopBy("hidden");
-  };
-  const onPageHide = () => stopBy("hidden");
+    throw aborted();
+  }
+  signal.addEventListener("abort", dispose);
+
   document.addEventListener("visibilitychange", onVisibility);
   addEventListener("pagehide", onPageHide);
   track?.addEventListener("ended", () => stopBy("ended"));
+  track?.addEventListener("mute", () => {
+    clearTimeout(muteTimer);
+    muteTimer = setTimeout(() => {
+      if (track.muted) stopBy("ended");
+    }, MUTE_GRACE_MS);
+  });
+  track?.addEventListener("unmute", () => clearTimeout(muteTimer));
 
   video.muted = true;
   video.playsInline = true;
   video.srcObject = stream;
   try {
     await video.play();
-  } catch (err) {
+  } catch {
     dispose();
-    throw toCameraError(err);
+    if (signal.aborted) throw aborted();
+    // Permission is already granted here, so this is not "denied": the player itself failed.
+    throw new CameraError("failed");
   }
+  const cameras = await countCameras();
+  if (signal.aborted || disposed) throw aborted();
   // Keeps the screen on while the camera is open, for the self-timer; decoration where missing.
   void navigator.wakeLock
     ?.request("screen")
@@ -129,8 +178,10 @@ export async function createCamera({
     .catch(() => {});
 
   const caps = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
+  const reported = track?.getSettings?.().facingMode;
   return {
-    facing,
+    facing: isFacing(reported) ? reported : facing,
+    canSwitch: cameras > 1,
     hasTorch: caps.torch === true,
     async setTorch(on) {
       await track?.applyConstraints({

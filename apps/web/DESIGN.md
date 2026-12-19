@@ -142,11 +142,14 @@ cancels the timer, focus returns to "Take photo"), full screen on phones and 440
 - **Camera**, on `viewfinder`: the viewfinder has the saved photo's exact shape, the front camera's preview
   is mirrored (the saved photo never is), and `CaptureGuide.tsx` draws the framing in SVG: the official eye
   band and smallest and largest head for forms whose preset has a `guide` (DV), else one outline captioned
-  "Guide, not an official size". A hint pill ("Too dark…", "Busy background…") comes from a 160 px copy read
+  "Guide, not an official size". A band whose figures are not checked against their source is dashed and
+  labelled "Eye band: guide, not checked yet", and the caption says only "around" it. A hint pill ("Too dark…", "Busy background…") comes from a 160 px copy read
   twice a second; it never blocks. Self-timer Off / 3 s / 10 s with a large countdown, Cancel, and an
   optional beep; torch only where the camera offers one.
 - **Review**: the photo as saved with the guide over it, "This is how others see you." for the front camera,
   a short "Check it yourself" list, and Retake (outline) / Use photo (filled), which hands a JPEG to the slot.
+- **Focus**: the camera's title while it starts, the shutter once it is on, Cancel during the countdown,
+  the heading of a notice. Escape, Enter or Space cancel a countdown; Escape otherwise closes.
 - **Can't open**: plain words for denied, missing, busy or unsupported, Try again, and "Use your camera app"
   (a file input with `capture`).
 

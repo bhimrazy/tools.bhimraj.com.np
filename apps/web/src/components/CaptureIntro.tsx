@@ -26,7 +26,7 @@ const STEPS = [
   {
     Icon: Glasses,
     title: "No glasses or hat, neutral face",
-    text: "Take off glasses, hats and headphones. Look straight at the camera with both eyes open and your mouth closed.",
+    text: "Take off glasses, hats and headphones. A head covering you wear every day for religious reasons is usually fine; check your form's rules. Look straight at the camera with both eyes open and your mouth closed.",
   },
 ] as const;
 
