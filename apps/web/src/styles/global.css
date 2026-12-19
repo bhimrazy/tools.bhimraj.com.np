@@ -47,18 +47,58 @@
 
 /* ═══ THEME: the only place colours, fonts, radii and shadows are defined (see DESIGN.md) ═══ */
 
-/* Layer 1: raw palette, Tailwind v4 steps. Only layer 2 below may point at these. */
+/* Layer 1: palettes. Each names the same swatches for light (--l-*) and dark (--d-*); only layer 2
+   below points at them. <html data-palette> picks one (src/scripts/theme.js); marigold is the
+   default, so a page without the attribute, or without JavaScript, gets it. Every text pair is
+   checked for contrast in e2e/palette.e2e.ts. */
 :root {
+  --l-ground: #ffffff;
+  --l-surface: #ffffff;
+  --l-sunk: #f4f1ea;
+  --l-line: #e2dbce;
+  --l-edge: #857b6e;
+  --l-ink: #1f1a14;
+  --l-ink-2: #5c544a;
+  --l-hero: #f4b23e;
+  --l-on-hero: #1f1a14;
+  --l-tool: #efe7da;
+  --l-band: #1f1a14;
+  --l-on-band: #f5f0e6;
+  --l-on-band-2: #cdc4b5;
+  --d-ground: #17140f;
+  --d-surface: #221e17;
+  --d-sunk: #2b251d;
+  --d-line: #3a342b;
+  --d-edge: #857c6e;
+  --d-ink: #f5f0e6;
+  --d-ink-2: #cdc4b5;
+  --d-hero: #f4b23e;
+  --d-on-hero: #1f1a14;
+  --d-tool: #2b251d;
+  --d-band: #2b251d;
+  --d-on-band: #f5f0e6;
+  --d-on-band-2: #cdc4b5;
+
+  /* The same in every palette: one tint per country (Nepal, United States, Bangladesh) with its
+     own text colour, the sky signal, the status hues, and the neutrals of the size meter. */
+  --l-np: #ffe7a3;
+  --l-np-ink: #5a4300;
+  --l-us: #ffdcc4;
+  --l-us-ink: #6b3a1a;
+  --l-bd: #dcebd3;
+  --l-bd-ink: #2f4a27;
+  --d-np: #3a2f12;
+  --d-np-ink: #f2d58a;
+  --d-us: #3d2a1e;
+  --d-us-ink: #f3c3a3;
+  --d-bd: #22301f;
+  --d-bd-ink: #bfd8b2;
   --white: #ffffff;
   --neutral-100: #f5f5f5;
   --neutral-200: #e5e5e5;
-  --neutral-300: #d4d4d4;
   --neutral-400: #a1a1a1;
   --neutral-500: #737373;
-  --neutral-600: #525252;
-  --neutral-700: #404040;
   --neutral-800: #262626;
-  --neutral-900: #171717;
   --neutral-950: #0a0a0a;
   --sky-400: #00bcff;
   --sky-600: #0084d1;
@@ -69,44 +109,120 @@
   --amber-400: #ffb900;
   --amber-500: #fe9a00;
 }
+:root[data-palette="pistachio"] {
+  --l-sunk: #f0f3eb;
+  --l-line: #d9e0d0;
+  --l-edge: #78857a;
+  --l-ink: #18201a;
+  --l-ink-2: #4f5a50;
+  --l-hero: #b8d98f;
+  --l-on-hero: #18201a;
+  --l-tool: #e8ede0;
+  --l-band: #18201a;
+  --l-on-band: #eef3e8;
+  --l-on-band-2: #c3cdbf;
+  --d-ground: #121712;
+  --d-surface: #1b221b;
+  --d-sunk: #232b23;
+  --d-line: #313b31;
+  --d-edge: #7a877a;
+  --d-ink: #eef3e8;
+  --d-ink-2: #c3cdbf;
+  --d-hero: #b8d98f;
+  --d-on-hero: #18201a;
+  --d-tool: #232b23;
+  --d-band: #232b23;
+  --d-on-band: #eef3e8;
+  --d-on-band-2: #c3cdbf;
+}
+:root[data-palette="sun-and-ink"] {
+  --l-sunk: #f1f2f4;
+  --l-line: #dadfe5;
+  --l-edge: #788393;
+  --l-ink: #141c26;
+  --l-ink-2: #4f5967;
+  --l-hero: #ffc94d;
+  --l-on-hero: #141c26;
+  --l-tool: #ebedf0;
+  --l-band: #141c26;
+  --l-on-band: #f1f3f6;
+  --l-on-band-2: #c2cad4;
+  --d-ground: #10151c;
+  --d-surface: #18202a;
+  --d-sunk: #1e2631;
+  --d-line: #2e3744;
+  --d-edge: #7a8597;
+  --d-ink: #f1f3f6;
+  --d-ink-2: #c2cad4;
+  --d-hero: #ffc94d;
+  --d-on-hero: #141c26;
+  --d-tool: #1e2631;
+  --d-band: #1e2631;
+  --d-on-band: #f1f3f6;
+  --d-on-band-2: #c2cad4;
+}
+/* The footer's colour picker shows each palette in its own colours, whichever one is on. */
+[data-swatch="marigold"] {
+  --swatch: #f4b23e;
+  --swatch-ink: #1f1a14;
+}
+[data-swatch="pistachio"] {
+  --swatch: #b8d98f;
+  --swatch-ink: #18201a;
+}
+/* A sun on ink: the wide ring tells it apart from marigold. */
+[data-swatch="sun-and-ink"] {
+  --swatch: #ffc94d;
+  --swatch-ink: #141c26;
+  --swatch-ring: 6px;
+}
 
 /* Layer 2: semantic tokens, light. `--color-*: initial` drops Tailwind's default palette,
    so only these names exist as utilities (bg-paper, text-ink, border-line-strong…). */
 @theme {
   --color-*: initial;
-  --color-paper: var(--neutral-100);
-  --color-surface: var(--white);
-  --color-sunk: var(--neutral-200);
-  --color-ink: var(--neutral-950);
-  --color-ink-2: var(--neutral-700);
+  --color-paper: var(--l-ground);
+  --color-surface: var(--l-surface);
+  --color-sunk: var(--l-sunk);
+  --color-ink: var(--l-ink);
+  --color-ink-2: var(--l-ink-2);
   /* The design system's `color-muted` (help text). Named for shadcn, whose `muted` is a fill. */
-  --color-muted-foreground: var(--neutral-600);
-  --color-line: var(--neutral-200);
-  --color-line-strong: var(--neutral-500);
-  --color-accent: var(--neutral-900);
-  --color-on-accent: var(--white);
-  --color-accent-ink: var(--neutral-900);
-  --color-accent-soft: var(--neutral-200);
-  --color-focus: var(--neutral-900);
+  --color-muted-foreground: var(--l-ink-2);
+  --color-line: var(--l-line);
+  --color-line-strong: var(--l-edge);
+  --color-accent: var(--l-ink);
+  --color-on-accent: var(--l-ground);
+  --color-accent-ink: var(--l-ink);
+  --color-accent-soft: var(--l-sunk);
+  --color-focus: var(--l-ink);
+  /* The palette's colour: the home sample card, text selection, the drop box's icon. */
+  --color-hero: var(--l-hero);
+  --color-on-hero: var(--l-on-hero);
+  --color-tool: var(--l-tool);
+  --color-tint-np: var(--l-np);
+  --color-tint-np-ink: var(--l-np-ink);
+  --color-tint-us: var(--l-us);
+  --color-tint-us-ink: var(--l-us-ink);
+  --color-tint-bd: var(--l-bd);
+  --color-tint-bd-ink: var(--l-bd-ink);
   --color-signal: var(--sky-600);
   --color-signal-bright: var(--sky-400);
   --color-signal-on-band: var(--sky-400);
-  --color-band: var(--neutral-900);
-  --color-on-band: var(--white);
-  --color-on-band-muted: var(--neutral-300);
-  --color-band-edge: var(--neutral-900);
-  --color-tile: var(--neutral-900);
+  --color-band: var(--l-band);
+  --color-on-band: var(--l-on-band);
+  --color-on-band-muted: var(--l-on-band-2);
+  --color-band-edge: var(--l-band);
   --color-rail: var(--neutral-800);
   --color-rail-edge: var(--neutral-500);
   --color-rail-band: var(--neutral-500);
   --color-rail-ink: var(--neutral-200);
   --color-rail-try: var(--neutral-400);
   --color-rail-mark: var(--neutral-100);
-  --color-status-ok: var(--neutral-950);
+  --color-status-ok: var(--l-ink);
   --color-status-bad: var(--fuchsia-700);
   --color-status-bad-soft: var(--fuchsia-50);
   --color-status-bad-bright: var(--fuchsia-300);
-  --color-status-warn: var(--neutral-950);
+  --color-status-warn: var(--l-ink);
   --color-status-warn-icon: var(--amber-500);
   --color-on-image: var(--white);
   --color-image-scrim: rgb(10 10 10 / 0.75);
@@ -136,35 +252,45 @@
   --ease-state: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Layer 2, dark: the OS setting, or <html data-theme="dark">. */
+/* Layer 2, dark: the OS setting, or <html data-theme="dark">. The same names, from the --d-* swatches. */
 @layer theme {
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --color-paper: var(--neutral-950);
-      --color-surface: var(--neutral-900);
-      --color-sunk: var(--neutral-800);
-      --color-ink: var(--neutral-100);
-      --color-ink-2: var(--neutral-300);
-      --color-muted-foreground: var(--neutral-400);
-      --color-line: var(--neutral-800);
-      --color-accent: var(--neutral-100);
-      --color-on-accent: var(--neutral-950);
-      --color-accent-ink: var(--neutral-100);
-      --color-accent-soft: var(--neutral-800);
-      --color-focus: var(--neutral-100);
+      --color-paper: var(--d-ground);
+      --color-surface: var(--d-surface);
+      --color-sunk: var(--d-sunk);
+      --color-ink: var(--d-ink);
+      --color-ink-2: var(--d-ink-2);
+      --color-muted-foreground: var(--d-ink-2);
+      --color-line: var(--d-line);
+      --color-line-strong: var(--d-edge);
+      --color-accent: var(--d-ink);
+      --color-on-accent: var(--d-ground);
+      --color-accent-ink: var(--d-ink);
+      --color-accent-soft: var(--d-sunk);
+      --color-focus: var(--d-ink);
+      --color-hero: var(--d-hero);
+      --color-on-hero: var(--d-on-hero);
+      --color-tool: var(--d-tool);
+      --color-tint-np: var(--d-np);
+      --color-tint-np-ink: var(--d-np-ink);
+      --color-tint-us: var(--d-us);
+      --color-tint-us-ink: var(--d-us-ink);
+      --color-tint-bd: var(--d-bd);
+      --color-tint-bd-ink: var(--d-bd-ink);
       --color-signal: var(--sky-400);
-      --color-band: var(--neutral-800);
-      --color-on-band: var(--neutral-100);
-      --color-band-edge: var(--neutral-600);
-      --color-tile: var(--neutral-800);
+      --color-band: var(--d-band);
+      --color-on-band: var(--d-on-band);
+      --color-on-band-muted: var(--d-on-band-2);
+      --color-band-edge: var(--d-line);
       --color-rail: var(--neutral-950);
-      --color-status-ok: var(--neutral-100);
+      --color-status-ok: var(--d-ink);
       --color-status-bad: var(--fuchsia-300);
       --color-status-bad-soft: color-mix(
         in srgb,
         var(--fuchsia-950) 40%,
-        var(--neutral-900)
+        var(--d-surface)
       );
       --color-status-warn: var(--amber-400);
       --color-status-warn-icon: transparent;
@@ -175,30 +301,40 @@
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --color-paper: var(--neutral-950);
-    --color-surface: var(--neutral-900);
-    --color-sunk: var(--neutral-800);
-    --color-ink: var(--neutral-100);
-    --color-ink-2: var(--neutral-300);
-    --color-muted-foreground: var(--neutral-400);
-    --color-line: var(--neutral-800);
-    --color-accent: var(--neutral-100);
-    --color-on-accent: var(--neutral-950);
-    --color-accent-ink: var(--neutral-100);
-    --color-accent-soft: var(--neutral-800);
-    --color-focus: var(--neutral-100);
+    --color-paper: var(--d-ground);
+    --color-surface: var(--d-surface);
+    --color-sunk: var(--d-sunk);
+    --color-ink: var(--d-ink);
+    --color-ink-2: var(--d-ink-2);
+    --color-muted-foreground: var(--d-ink-2);
+    --color-line: var(--d-line);
+    --color-line-strong: var(--d-edge);
+    --color-accent: var(--d-ink);
+    --color-on-accent: var(--d-ground);
+    --color-accent-ink: var(--d-ink);
+    --color-accent-soft: var(--d-sunk);
+    --color-focus: var(--d-ink);
+    --color-hero: var(--d-hero);
+    --color-on-hero: var(--d-on-hero);
+    --color-tool: var(--d-tool);
+    --color-tint-np: var(--d-np);
+    --color-tint-np-ink: var(--d-np-ink);
+    --color-tint-us: var(--d-us);
+    --color-tint-us-ink: var(--d-us-ink);
+    --color-tint-bd: var(--d-bd);
+    --color-tint-bd-ink: var(--d-bd-ink);
     --color-signal: var(--sky-400);
-    --color-band: var(--neutral-800);
-    --color-on-band: var(--neutral-100);
-    --color-band-edge: var(--neutral-600);
-    --color-tile: var(--neutral-800);
+    --color-band: var(--d-band);
+    --color-on-band: var(--d-on-band);
+    --color-on-band-muted: var(--d-on-band-2);
+    --color-band-edge: var(--d-line);
     --color-rail: var(--neutral-950);
-    --color-status-ok: var(--neutral-100);
+    --color-status-ok: var(--d-ink);
     --color-status-bad: var(--fuchsia-300);
     --color-status-bad-soft: color-mix(
       in srgb,
       var(--fuchsia-950) 40%,
-      var(--neutral-900)
+      var(--d-surface)
     );
     --color-status-warn: var(--amber-400);
     --color-status-warn-icon: transparent;
@@ -313,6 +449,11 @@
     opacity: 1;
   }
 
+  ::selection {
+    background: var(--color-hero);
+    color: var(--color-on-hero);
+  }
+
   h1,
   h2,
   h3 {
@@ -420,10 +561,10 @@
 
   /* Type styles; desktop sizes from 768px. */
   .t-hero {
-    font-size: 1.75rem;
-    line-height: 1.12;
-    letter-spacing: -0.03em;
-    font-weight: 680;
+    font-size: 2.25rem;
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    font-weight: 800;
   }
   .t-h1 {
     font-size: 1.3125rem;
@@ -445,8 +586,8 @@
   }
   @media (min-width: 48rem) {
     .t-hero {
-      font-size: 2.875rem;
-      line-height: 1.06;
+      font-size: 3.25rem;
+      line-height: 1.02;
     }
     .t-h1 {
       font-size: 2.25rem;
@@ -457,9 +598,9 @@
   }
   @media (min-width: 64rem) {
     .t-hero {
-      font-size: 3.5rem;
-      line-height: 1.02;
-      letter-spacing: -0.035em;
+      font-size: 4rem;
+      line-height: 0.98;
+      letter-spacing: -0.045em;
     }
     .t-h1 {
       font-size: 2.5rem;
@@ -585,6 +726,15 @@
   }
   .base-ui-disable-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  /* One palette in the footer's picker: its colour, edged in its own ink. */
+  .swatch {
+    border-radius: 9999px;
+    background: var(--swatch);
+    box-shadow:
+      inset 0 0 0 var(--swatch-ring, 2px) var(--swatch-ink),
+      0 0 0 2px var(--color-surface);
   }
 
   .mk-ring {
