@@ -135,9 +135,13 @@ test("jobs share one worker that goes away after idle, and leak no object URLs",
 
   const counts: number[] = [];
   for (const stem of ["first", "second", "third", "fourth"]) {
-    await pickFile(
-      page,
-      await makeImage(page, { name: `${stem}.jpg`, width: 2400, height: 1800 }),
+    // The input stays the same while its label changes ("Choose…", then "Use another…").
+    await page.locator('input[type="file"]').setInputFiles(
+      await makeImage(page, {
+        name: `${stem}.jpg`,
+        width: 2400,
+        height: 1800,
+      }),
     );
     await expect(
       page.getByRole("link", { name: /^Download/ }).first(),
