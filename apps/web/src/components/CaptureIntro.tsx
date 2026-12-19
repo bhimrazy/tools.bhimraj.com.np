@@ -1,4 +1,4 @@
-import BrickWall from "lucide-react/icons/brick-wall";
+import SquareUser from "lucide-react/icons/square-user";
 import ChevronLeft from "lucide-react/icons/chevron-left";
 import Glasses from "lucide-react/icons/glasses";
 import MoveHorizontal from "lucide-react/icons/move-horizontal";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 
 const STEPS = [
   {
-    Icon: BrickWall,
+    Icon: SquareUser,
     title: "Stand in front of a plain, light wall",
     text: "No patterns, doors or shadows behind you.",
   },
