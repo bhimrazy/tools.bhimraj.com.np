@@ -22,6 +22,12 @@ A **tool page** is any page that accepts a file, including every preset page.
 - Nothing is cropped silently: signatures and scans are fitted onto the background colour; photos crop only inside a
   frame the user can see and move.
 - Sizes are shown the way the portal states them (KB); the exact byte count is in the result details.
+- Research notes never reach the page. A preset's internal `notes` stay in data; the page shows at most one plain
+  sentence from the copy deck.
+- Say each thing once. The not-checked state appears once per upload and once in the summary, never as a glyph, a
+  pill and a sentence together.
+- Reporting a wrong rule needs no account. Until there is a no-account route, the link says plainly where it goes and
+  that it needs one.
 
 ## Experience
 
@@ -31,6 +37,13 @@ A **tool page** is any page that accepts a file, including every preset page.
 - Pages without a tool ship no JavaScript except `/theme.js` (about 1 KB gzip, applies the saved theme
   before paint); a tool page, home included, ships at most 50 KB gzip before a file is chosen.
 - Keyboard reachable, visible focus, WCAG AA contrast, 44px tap targets.
+- One filled button per view, the phone action bar included. In-slot buttons that repeat the bar's verb are hidden
+  below 768px.
+- No placeholder UI: no dashed "appears here" boxes, and no gauges before there is a file to measure.
+- A sticky bar never covers the focused element or the first screen's main control (`scroll-padding-bottom` equals
+  the bar's height).
+- A form has one name. The title, heading, breadcrumb, chip, footer and search all use it (`lib/form-name.ts`).
+- Privacy cues state a fact, never a counter.
 - Errors say what happened and what to do next; nothing fails silently.
 - Copy is plain English a non-native reader follows.
 - Professional and restrained, per `apps/web/DESIGN.md`: no illustrations, emoji, gradients or decorative motion.

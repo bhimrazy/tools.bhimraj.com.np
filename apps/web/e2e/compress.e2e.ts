@@ -17,7 +17,7 @@ test("free-size 12 MP photo compresses to 100 KB", async ({
   const { filename, buffer } = await downloadResult(page, testInfo);
   expect(buffer.length).toBeLessThanOrEqual(100_000);
   expect(buffer.length).toBeGreaterThan(20_000);
-  expect(filename).toMatch(/^holiday-photo-\d+x\d+-\d+kb\.jpg$/);
+  expect(filename).toMatch(/^holiday-photo-\d+x\d+-[\d.]+kb\.jpg$/);
   const { width, height } = await decodeImage(page, buffer);
   expect(width / height).toBeCloseTo(4 / 3, 1);
   await expect(
@@ -41,7 +41,7 @@ test("Lok Sewa photo preset gives exactly 300x350 inside its byte window", async
   const { filename, buffer } = await downloadResult(page, testInfo, section);
   const { width, height } = await decodeImage(page, buffer);
   expect([width, height]).toEqual([300, 350]);
-  expect(filename).toMatch(/-300x350-\d+kb\.jpg$/);
+  expect(filename).toMatch(/-300x350-[\d.]+kb\.jpg$/);
   // Preset: floor 10 KB x 1024, cap 200 KB x 1000.
   expect(buffer.length).toBeGreaterThanOrEqual(10 * 1024);
   expect(buffer.length).toBeLessThanOrEqual(200_000);
@@ -114,7 +114,7 @@ test("a form page holds one tool per upload, each with its own size rule", async
     ["signature", "300 × 80 px"],
   ] as const) {
     const section = page.locator(`section#${id}`);
-    await expect(section.getByLabel(/^Choose/)).toHaveAttribute(
+    await expect(section.getByLabel(/^Add /)).toHaveAttribute(
       "id",
       `${id}-file`,
     );
@@ -145,4 +145,29 @@ test("a limit typed and a file picked before the tool's code loads are both used
   // 20 KB with the 1% headroom: at most 19,800 bytes.
   expect(buffer.length).toBeLessThanOrEqual(19_800);
   await expect(page.getByLabel("Size limit (KB)")).toHaveValue("20");
+});
+
+test("a size chip tapped before the tool's code loads is still chosen", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/compress-tool-hydrate.*\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/compress-image");
+  await page.getByRole("button", { name: "20 KB" }).click();
+  release();
+  await expect(page.getByRole("button", { name: "20 KB" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Size limit (KB)")).toHaveValue("20");
+});
+
+test("a link to #custom lands with width and height open", async ({ page }) => {
+  await page.goto("/compress-image#custom");
+  await expect(page.getByLabel("Width (px)")).toBeVisible();
+  await expect(page.getByLabel("Width (px)")).toBeFocused();
 });

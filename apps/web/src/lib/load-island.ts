@@ -18,6 +18,20 @@ const INTENT = [
 ] as const;
 const isReady = (el: Element) => el.hasAttribute("data-island-ready");
 
+/** Runs `then` once the island has hydrated (its first effect sets data-island-ready). */
+function whenReady(el: Element, then: () => void) {
+  if (isReady(el)) return then();
+  const watch = new MutationObserver(() => {
+    if (!isReady(el)) return;
+    watch.disconnect();
+    then();
+  });
+  watch.observe(el, {
+    attributes: true,
+    attributeFilter: ["data-island-ready"],
+  });
+}
+
 /**
  * Loads an island's code on first use rather than on page load, so a tool page ships only its
  * HTML and CSS until someone touches the tool (docs/product-standards.md: at most 50 KB gzip
@@ -54,6 +68,27 @@ export function loadIslandOnUse(
   for (const el of islands) {
     for (const type of INTENT)
       el.addEventListener(type, start, { once: true, passive: true });
+    // A tap on a button before the code arrives only starts the load, so it would be lost (a size
+    // chip stays unselected). Hold it and replay it on the same button once the island is ready.
+    let held: { button: HTMLButtonElement; index: number } | undefined;
+    el.addEventListener("click", (e) => {
+      if (isReady(el) || !(e.target instanceof Element)) return;
+      const button = e.target.closest("button");
+      if (!button || !el.contains(button)) return;
+      e.preventDefault();
+      const first = !held;
+      held = {
+        button,
+        index: [...el.querySelectorAll("button")].indexOf(button),
+      };
+      start();
+      if (!first) return;
+      whenReady(el, () => {
+        const { button: b, index } = held!;
+        held = undefined;
+        (b.isConnected ? b : el.querySelectorAll("button")[index])?.click();
+      });
+    });
     el.addEventListener("dragover", (e) => {
       if (!isReady(el)) e.preventDefault();
     });

@@ -2,7 +2,11 @@ import { expect, test } from "@playwright/test";
 import { watchPage } from "./page";
 
 const pages = [
-  { path: "/", title: /^Tools: form-ready photos/, canonical: "/" },
+  {
+    path: "/",
+    title: /^Tools by Bhimraj: photo and signature size/,
+    canonical: "/",
+  },
   {
     path: "/compress-image",
     title: /^Compress image to KB/,
@@ -10,7 +14,7 @@ const pages = [
   },
   {
     path: "/forms/np/psc/lok-sewa-application",
-    title: /^Lok Sewa Aayog online application · Tools/,
+    title: /^Lok Sewa photo and signature size · Tools/,
     canonical: "/forms/np/psc/lok-sewa-application",
   },
 ];

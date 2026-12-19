@@ -8,7 +8,7 @@ import type { TestImage } from "./images";
 
 /** `scope` picks one tool when a form page holds several (e.g. its #photo section). */
 export async function pickFile(scope: Page | Locator, file: TestImage) {
-  await scope.getByLabel(/^Choose/).setInputFiles(file);
+  await scope.getByLabel(/^(Choose|Add) /).setInputFiles(file);
 }
 
 /** Waits for the result card and downloads the file through its link. */

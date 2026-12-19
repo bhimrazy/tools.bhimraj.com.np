@@ -16,13 +16,14 @@ import {
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatBytes, formatFigureKb, formatFileSize } from "../lib/units";
+import { formatFigureKb, formatFileSize } from "../lib/units";
 import { useCompressJob } from "../lib/use-compress-job";
 import { formatVerdict } from "../lib/verdict";
 import { ActionBar } from "./ActionBar";
 import { FitsGauge } from "./brand/FitsGauge";
 import { StatusGlyph } from "./brand/StatusGlyph";
 import { ResultBand } from "./ResultBand";
+import { FORMAT_NAME, ResultChecks } from "./ResultChecks";
 
 export interface CompressToolProps {
   /** Prefix for element ids. */
@@ -33,10 +34,6 @@ const DEFAULT_MAX_KB = 100;
 const CHIPS_KB = [20, 50, 100, 200, 1000];
 // Loaded after first paint: it pulls in Base UI's positioning code, and Select server-renders a style="".
 const FormatSelect = lazy(() => import("./FormatSelect"));
-export const FORMAT_NAME: Record<OutputFormat, string> = {
-  "image/jpeg": "JPG",
-  "image/webp": "WebP",
-};
 
 const positive = (v: string | null | undefined) => {
   const n = Number(v);
@@ -76,6 +73,7 @@ const useHydrated = () =>
 /** Compress to KB: the task as one sentence, and one work slot that changes state in place. */
 export function CompressTool({ id = "compress" }: CompressToolProps) {
   const inputId = `${id}-file`;
+  const chooseId = `${id}-choose`;
   const resultId = `${id}-result-heading`;
   const [kb, setKb] = useState(String(DEFAULT_MAX_KB));
   const [w, setW] = useState("");
@@ -114,6 +112,11 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
   const maxKb = maxBytesToKb(target.maxBytes);
   const limitText = `under ${maxKb} KB`;
   const ruleWords = `Your limit is ${limitText}.`;
+  // Said out loud when the tool also made the image fewer pixels wide to reach the limit.
+  const shrunk =
+    result && original && !positive(w) && result.width < original.width
+      ? `To reach ${maxKb} KB we also made it ${result.width} px wide.`
+      : null;
   const reading = phase === "working" && !original;
   const pass = result?.fitsBytes ?? false;
   const fig = result ? formatFigureKb(result.bytes, pass) : "";
@@ -146,9 +149,12 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
     text: string,
     variant: "default" | "outline" = "default",
     className = "",
+    bar = false,
   ) => (
     <label
       htmlFor={inputId}
+      id={bar ? undefined : chooseId}
+      data-bar-action={bar ? "" : undefined}
       className={cn(
         buttonVariants({ variant }),
         // The input is visually hidden, so its keyboard focus is drawn on every label for it.
@@ -175,6 +181,11 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
         className="sr-only"
         type="file"
         accept="image/*"
+        // One name, from the label in the work slot; the phone bar's label would be read too.
+        aria-labelledby={chooseId}
+        data-bar-target={
+          phase === "empty" || phase === "error" ? "" : undefined
+        }
         onChange={job.onInput}
       />
       {/* One live region, always mounted, so each change is announced. */}
@@ -238,6 +249,13 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                 aria-pressed={Number(kb) === c}
                 onClick={() => setKb(String(c))}
               >
+                {Number(kb) === c && (
+                  <Check
+                    aria-hidden="true"
+                    className="-ml-0.5"
+                    strokeWidth={2.5}
+                  />
+                )}
                 {kbLabel(c)}
               </Button>
             ))}
@@ -314,31 +332,6 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
         <div className="border-t border-line">
           {(phase === "empty" || phase === "error" || reading) && (
             <div className="grid gap-4 p-4 md:p-6">
-              <div>
-                <div className="flex flex-wrap justify-between gap-2 text-sm">
-                  {reading ? (
-                    <span className="st text-ink-2">
-                      <StatusGlyph status="work" />
-                      Reading your image…
-                    </span>
-                  ) : (
-                    <span className="st text-muted-foreground">
-                      <StatusGlyph status="idle" />
-                      No image yet
-                    </span>
-                  )}
-                  <span className="num font-semibold">
-                    Your limit: {limitText}
-                  </span>
-                </div>
-                <FitsGauge
-                  hi={target.maxBytes}
-                  state="empty"
-                  label={`No image yet. ${ruleWords}`}
-                  hiText={`${maxKb} KB limit`}
-                />
-              </div>
-
               {phase === "error" && failure && (
                 <div
                   role="alert"
@@ -370,10 +363,22 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                   strokeWidth={1.75}
                 />
                 <h2 className="t-h3">
-                  {job.dragging ? "Drop it to start" : "Add an image"}
+                  {reading
+                    ? "Reading your image…"
+                    : job.dragging
+                      ? "Drop it to start"
+                      : "Add an image"}
                 </h2>
                 <p className="text-[13px] text-muted-foreground">
-                  JPG, PNG or WebP. Drop it here, paste it, or choose one.
+                  JPG, PNG or WebP.{" "}
+                  <span className="max-md:hidden">
+                    Drop it here, paste it, or choose one.{" "}
+                  </span>
+                  It will be{" "}
+                  <span className="num font-semibold whitespace-nowrap text-ink-2">
+                    {limitText}
+                  </span>
+                  .
                 </p>
                 {chooseLabel(
                   phase === "error"
@@ -499,36 +504,10 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                     />
                     {pass ? (
                       <div className="grid gap-3.5 px-4 pt-3.5 pb-4 md:px-[18px]">
-                        <ul className="num grid gap-1.5 text-sm">
-                          <li className="flex items-center gap-2">
-                            <Check
-                              aria-hidden="true"
-                              className="size-[18px] text-status-ok"
-                              strokeWidth={2}
-                            />
-                            Size: {fig} KB{" "}
-                            <span className="text-muted-foreground">
-                              ({formatBytes(result.bytes)})
-                            </span>
-                          </li>
-                          <li className="flex items-center gap-2">
-                            <Check
-                              aria-hidden="true"
-                              className="size-[18px] text-status-ok"
-                              strokeWidth={2}
-                            />
-                            Format: {FORMAT_NAME[result.format]}
-                          </li>
-                          <li className="flex items-center gap-2">
-                            <Check
-                              aria-hidden="true"
-                              className="size-[18px] text-status-ok"
-                              strokeWidth={2}
-                            />
-                            Width and height: {result.width} × {result.height}{" "}
-                            px
-                          </li>
-                        </ul>
+                        <ResultChecks result={result} rule={target} />
+                        {shrunk && (
+                          <p className="text-[13px] text-ink-2">{shrunk}</p>
+                        )}
                         {/* A real link: Base UI's Button would give it role="button". */}
                         <a
                           className={cn(
@@ -662,6 +641,9 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
         ) : (
           chooseLabel(
             phase === "error" ? "Choose another image" : "Choose an image",
+            "default",
+            "",
+            true,
           )
         )}
       </ActionBar>

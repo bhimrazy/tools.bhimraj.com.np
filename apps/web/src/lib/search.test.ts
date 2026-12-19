@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  matchesFigures,
   parseQuery,
   type SearchEntry,
   searchEntries,
@@ -88,4 +89,22 @@ test("custom rule link carries pixels only, never mm", () => {
     "/compress-image?kb=50",
   );
   expect(toCustomRuleHref(parseQuery("lok sewa"))).toBeNull();
+});
+
+test("matchesFigures needs every typed figure to fit", () => {
+  const e: SearchEntry = {
+    type: "form",
+    title: "Photo",
+    href: "/x",
+    detail: "",
+    terms: "photo",
+    width: 300,
+    height: 300,
+    maxKb: 100,
+  };
+  expect(matchesFigures(e, parseQuery("photo 50kb"))).toBe(true);
+  expect(matchesFigures(e, parseQuery("300x300 px photo"))).toBe(true);
+  expect(matchesFigures(e, parseQuery("35x45 mm photo 50kb"))).toBe(false);
+  expect(matchesFigures(e, parseQuery("photo 500kb"))).toBe(false);
+  expect(matchesFigures(e, parseQuery("photo"))).toBe(true);
 });

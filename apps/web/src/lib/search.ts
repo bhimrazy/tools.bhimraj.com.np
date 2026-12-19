@@ -72,6 +72,11 @@ const fitsLimit = (e: SearchEntry, q: ParsedQuery) =>
   (e.minKb ?? 0) <= q.maxKb &&
   q.maxKb <= e.maxKb;
 
+/** True when an entry meets every figure the query gave: its size (if any) and its limit (if any). */
+export const matchesFigures = (e: SearchEntry, q: ParsedQuery): boolean =>
+  (q.width === undefined || fitsSize(e, q)) &&
+  (q.maxKb === undefined || fitsLimit(e, q));
+
 /**
  * Entries that match every word, ranked so exact size and limit matches come first. With no
  * words, figures alone find the forms that ask for them (a size in mm never matches: rules are px).

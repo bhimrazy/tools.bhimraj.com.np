@@ -1,4 +1,3 @@
-import { kbToMaxBytes } from "@tools/presets";
 import Camera from "lucide-react/icons/camera";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import ImageUp from "lucide-react/icons/image-up";
@@ -21,6 +20,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { HANDOFF_PARAM, saveHandoff } from "../lib/handoff";
 import { markIslandReady, takePendingFile } from "../lib/pending-file";
 import {
+  matchesFigures,
   parseQuery,
   type SearchEntry,
   searchEntries,
@@ -53,6 +53,8 @@ export interface LauncherProps {
   routes: DropRoute[];
   /** Example searches under the field, all over real presets. */
   tries: { label: string; query: string; local?: SearchEntry["local"] }[];
+  /** Some size rules are not checked yet; said once under the routes for a file. */
+  unchecked: boolean;
 }
 
 const DEFAULT_KB = 100;
@@ -89,7 +91,7 @@ const withHandoff = (href: string) => {
 };
 
 /** Home: search first, then a file dropped on the band is routed to the tool that can use it. */
-export function Launcher({ entries, routes, tries }: LauncherProps) {
+export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
   const [query, setQuery] = useState("");
   const [dropped, setDropped] = useState<Dropped | null>(null);
   const [unreadable, setUnreadable] = useState<string | null>(null);
@@ -104,6 +106,9 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
   const forms = found.filter((e) => e.type === "form");
   const tools = found.filter((e) => e.type === "tool");
   const customHref = toCustomRuleHref(q);
+  // Forms found by name that miss a typed size or limit are listed as other forms, after the
+  // row that makes exactly what was typed.
+  const formsFit = forms.every((f) => matchesFigures(f, q));
   const open = query.trim().length > 0;
   const limitKb = q.maxKb ?? DEFAULT_KB;
 
@@ -202,19 +207,47 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
   );
   const top = ranked[0];
   const compressHref = `/compress-image?kb=${limitKb}`;
+  const customRow = customHref && (
+    <a
+      href={customHref}
+      className="grid min-h-14 grid-cols-[40px_minmax(0,1fr)_16px] items-center gap-3 border-t border-line px-4 py-2.5 [p+&]:border-t-0 text-ink no-underline hover:bg-sunk focus-visible:bg-sunk focus-visible:outline-offset-[-2px]"
+    >
+      <span className="grid size-10 place-items-center rounded-lg bg-sunk">
+        <Plus aria-hidden="true" className="size-5" strokeWidth={1.75} />
+      </span>
+      <span className="grid">
+        <span className="num text-[15px] font-semibold">
+          Make an image
+          {q.unit === "px" && q.width && q.height
+            ? ` ${q.width} × ${q.height} px`
+            : ""}
+          {q.maxKb ? ` under ${q.maxKb} KB` : ""}
+        </span>
+        <span className="text-[13px] text-muted-foreground">
+          {q.unit === "mm"
+            ? "Sizes in mm can't be used as they are. Enter the pixel size from your notice in the tool."
+            : "Opens the tool with this size rule. You can share the link."}
+        </span>
+      </span>
+      <ChevronRight
+        aria-hidden="true"
+        className="size-4 text-muted-foreground"
+      />
+    </a>
+  );
 
   return (
     <div
       ref={root}
-      className="grid gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-start md:gap-10"
+      className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-start md:gap-10"
     >
-      <div>
+      <div className="min-w-0">
         <h1 className="t-hero">
           Make your photo or signature the right size for any form.
         </h1>
-        <p className="mt-3 max-w-[52ch] text-[15px] text-ink-2 md:text-[18px]">
-          Free. Works in your browser. Your files never leave your phone or
-          computer.
+        <p className="mt-3 max-w-[48ch] text-[15px] text-ink-2 md:text-[18px]">
+          Free, with no account. It runs in your browser, so your files never
+          leave your phone or computer.
         </p>
 
         <form
@@ -283,10 +316,11 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
                     )}
                   </p>
                 )}
+                {!formsFit && customRow}
                 {forms.length > 0 && (
                   <>
                     <p className="px-4 pt-2.5 pb-1 text-xs font-semibold text-muted-foreground">
-                      Forms that match
+                      {formsFit ? "Forms that match" : "Other forms"}
                     </p>
                     <ul>
                       {forms.map((f) => (
@@ -353,38 +387,7 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
                     />
                   </a>
                 ))}
-                {customHref && (
-                  <a
-                    href={customHref}
-                    className="grid min-h-14 grid-cols-[40px_minmax(0,1fr)_16px] items-center gap-3 border-t border-line px-4 py-2.5 text-ink no-underline hover:bg-sunk focus-visible:bg-sunk focus-visible:outline-offset-[-2px]"
-                  >
-                    <span className="grid size-10 place-items-center rounded-lg bg-sunk">
-                      <Plus
-                        aria-hidden="true"
-                        className="size-5"
-                        strokeWidth={1.75}
-                      />
-                    </span>
-                    <span className="grid">
-                      <span className="num text-[15px] font-semibold">
-                        Make an image
-                        {q.unit === "px" && q.width && q.height
-                          ? ` ${q.width} × ${q.height} px`
-                          : ""}
-                        {q.maxKb ? ` under ${q.maxKb} KB` : ""}
-                      </span>
-                      <span className="text-[13px] text-muted-foreground">
-                        {q.unit === "mm"
-                          ? "Sizes in mm can't be used as they are. Enter the pixel size from your notice in the tool."
-                          : "Opens the tool with this size rule. You can share the link."}
-                      </span>
-                    </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="size-4 text-muted-foreground"
-                    />
-                  </a>
-                )}
+                {formsFit && customRow}
                 {!found.length && !customHref && (
                   <p className="px-4 py-3.5 text-sm text-ink-2">
                     No match for “{query.trim()}”. Try fewer words, or{" "}
@@ -402,14 +405,16 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
           </div>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-[13px] text-muted-foreground">Try</span>
+        <div className="-mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <span className="mr-0.5 shrink-0 text-[13px] text-muted-foreground">
+            Try
+          </span>
           {tries.map((t) => (
             <a
               key={t.query}
               href={`/?q=${encodeURIComponent(t.query)}#search`}
               onClick={(e) => onTry(e, t.query)}
-              className="num inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-sm font-[520] text-ink no-underline transition-colors hover:border-ink hover:bg-sunk sm:min-h-9"
+              className="num inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-sm font-[520] whitespace-nowrap text-ink no-underline transition-colors hover:border-ink hover:bg-sunk sm:min-h-9"
             >
               {t.label}
               {t.local && (
@@ -429,7 +434,7 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
       <section
         aria-labelledby="drop-h"
         className={cn(
-          "group/drop on-band grid gap-4 rounded-xl p-5 transition-shadow md:mt-1.5 md:p-7",
+          "group/drop on-band grid gap-4 rounded-xl p-4 transition-shadow sm:p-5 md:mt-1.5 md:p-7",
           dragging && "shadow-[inset_0_0_0_2px_var(--color-on-band)]",
         )}
         onDragOver={(e) => {
@@ -457,7 +462,11 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
         />
         {!dropped ? (
           <div className="grid justify-items-start gap-3">
-            <ImageUp aria-hidden="true" className="size-6" strokeWidth={1.75} />
+            <ImageUp
+              aria-hidden="true"
+              className="size-6 max-md:hidden"
+              strokeWidth={1.75}
+            />
             <div>
               <h2 id="drop-h" className="t-h3">
                 {dragging
@@ -465,8 +474,8 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
                   : "Add a photo or signature"}
               </h2>
               <p className="mt-1 text-sm text-on-band-muted">
-                Drop it here, paste it, or choose a file. We'll show the tools
-                that can use it.
+                Drop it here, paste it, or choose a file. We'll show the forms
+                and tools that can use it.
               </p>
             </div>
             {unreadable && (
@@ -513,18 +522,12 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
               />
               Your file stays on this device.
             </p>
-            <div className="mt-1 w-full border-t border-on-band/20 pt-4">
-              <p className="num text-[13px] text-on-band-muted">
-                Size limit{q.maxKb ? " from your search" : ""}:{" "}
+            {q.maxKb && (
+              <p className="num w-full border-t border-on-band/20 pt-3 text-[13px] text-on-band-muted">
+                Size limit from your search:{" "}
                 <b className="text-on-band">under {limitKb} KB</b>
               </p>
-              <FitsGauge
-                hi={kbToMaxBytes(limitKb)}
-                state="empty"
-                label={`Size limit: under ${limitKb} KB.`}
-                hiText={`${limitKb} KB limit`}
-              />
-            </div>
+            )}
           </div>
         ) : (
           <div className="grid gap-4">
@@ -608,6 +611,12 @@ export function Launcher({ entries, routes, tries }: LauncherProps) {
                 </a>
               </li>
             </ul>
+            {unchecked && (
+              <p className="text-[13px] text-on-band-muted">
+                Not every size rule here is checked against an official notice
+                yet. Each form page shows where its rule came from.
+              </p>
+            )}
           </div>
         )}
       </section>
