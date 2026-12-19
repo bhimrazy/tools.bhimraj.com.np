@@ -62,6 +62,12 @@ test("verifiedAt is a real date or null; verified entries have an https source",
     if (p.source) expect(p.source.url.startsWith("https://")).toBe(true);
 });
 
+test("a checked rule never cites a non-official source", () => {
+  for (const p of presets)
+    if (p.verifiedAt !== null)
+      expect(p.source?.label).not.toMatch(/third-party|not official/i);
+});
+
 test("schema rejects bad data", () => {
   const base = structuredClone(presets[0]);
   expect(presetSchema.safeParse({ ...base, org: "other" }).success).toBe(false);
