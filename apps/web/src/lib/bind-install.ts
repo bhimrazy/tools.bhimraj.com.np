@@ -35,8 +35,8 @@ export function bindInstall(): void {
     .querySelector("[data-pwa-hint-close]")
     ?.addEventListener("click", () => closeHint(true));
 
-  // Install only once the worker controls the page: an installed app's "Share to Tools" is a
-  // plain upload to the host unless the worker is there to keep the file on the device.
+  // Install only once the worker controls the page, so an installed app always has its offline
+  // copy and never starts without one.
   const controlled = () => Boolean(navigator.serviceWorker?.controller);
   const sync = () => {
     const offer = ios !== null || prompt !== null;

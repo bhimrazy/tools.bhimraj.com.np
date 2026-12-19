@@ -29,7 +29,7 @@ by promoting the previous deployment if that is enough; otherwise deploy the kil
 1. Actions → **Vercel Production** → Run workflow on `main` with **Ship the service worker kill
    switch** ticked. Only that input turns it on, for the build step only; a normal deploy fails
    if `sw.js` equals the kill worker, so a stale `SW_KILL` in the Vercel project can't keep it
-   on. The build also drops `share_target` and `file_handlers` from the manifest. Locally,
+   on. Locally,
    `SW_KILL=1 bun run build` does the same (only the value `1` counts). `dist/sw.js` is then the kill
    worker (`apps/web/src/sw/kill.ts`): the browser's next update check installs it, it deletes every
    cache, unregisters itself and reloads open pages. `/sw.js` is served `no-cache`, so this reaches

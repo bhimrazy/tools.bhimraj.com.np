@@ -4,7 +4,6 @@
 // It stores the app itself (pages, scripts, styles, fonts, icons) and nothing a visitor makes:
 // no photos, no results, no form data. It only handles same-origin requests and has no code that
 // can fetch anything else.
-import { HANDOFF_PARAM, saveHandoff } from "../lib/handoff";
 import {
   getScope,
   type ExtendableMessageEvent,
@@ -17,10 +16,6 @@ declare const __PRECACHE__: string[];
 const CACHE_PREFIX = "tools-shell-";
 const CACHE = CACHE_PREFIX + __VERSION__;
 const OFFLINE_PATH = "/offline";
-const SHARE_PATH = "/share-target";
-const SHARE_FIELD = "file";
-/** A shared photo larger than this is not taken; the tool opens empty instead. */
-const MAX_SHARE_BYTES = 64 * 1024 * 1024;
 /** Online but slow: show the cached page after this long rather than keep someone waiting. */
 const NETWORK_WAIT_MS = 3000;
 
@@ -52,9 +47,7 @@ sw.addEventListener("fetch", (event: FetchEvent) => {
   const { request } = event;
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
-  if (request.method === "POST" && url.pathname === SHARE_PATH) {
-    event.respondWith(receiveShare(request));
-  } else if (request.method !== "GET") {
+  if (request.method !== "GET") {
     return;
   } else if (request.mode === "navigate") {
     event.respondWith(openPage(event, url));
@@ -138,32 +131,4 @@ async function readAsset(request: Request, url: URL): Promise<Response> {
   )
     await cache.put(url.pathname, response.clone());
   return response;
-}
-
-/**
- * "Share to Tools" from a phone gallery: keeps the first image the way a file dropped on the home
- * page is kept (src/lib/handoff.ts), tagged "share", then opens the compress tool, which asks
- * before using it. Any site can post here, so nothing is read before that tap. No network.
- */
-async function receiveShare(request: Request): Promise<Response> {
-  const open = (path: string) =>
-    Response.redirect(new URL(path, location.origin).href, 303);
-  if (Number(request.headers.get("content-length")) > MAX_SHARE_BYTES)
-    return open("/compress-image");
-  try {
-    const form = await request.formData();
-    const file = form
-      .getAll(SHARE_FIELD)
-      .find(
-        (v): v is File =>
-          typeof v !== "string" &&
-          v.type.startsWith("image/") &&
-          v.size <= MAX_SHARE_BYTES,
-      );
-    if (file && (await saveHandoff(file, "share")))
-      return open(`/compress-image?${HANDOFF_PARAM}=1`);
-  } catch {
-    // A malformed body: the tool opens empty.
-  }
-  return open("/compress-image");
 }

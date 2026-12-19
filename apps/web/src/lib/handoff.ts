@@ -18,10 +18,7 @@ function openHandoffDb(): Promise<IDBDatabase> {
   });
 }
 
-/** `share`: arrived through the app's share target, so the tool asks before using it. */
-export type HandoffSource = "page" | "share";
-type Entry = { file: File; at: number; source?: HandoffSource };
-export type Handoff = { file: File; source: HandoffSource };
+type Entry = { file: File; at: number };
 
 /** Runs `work` on the store in one transaction and resolves with its result once it commits. */
 function inTransaction<T>(
@@ -47,13 +44,10 @@ function inTransaction<T>(
 }
 
 /** Keeps `file` for the next page. False if this browser can't (private mode, storage off). */
-export async function saveHandoff(
-  file: File,
-  source: HandoffSource = "page",
-): Promise<boolean> {
+export async function saveHandoff(file: File): Promise<boolean> {
   try {
     await inTransaction<void>("readwrite", (s) => {
-      s.put({ file, at: Date.now(), source } satisfies Entry, KEY);
+      s.put({ file, at: Date.now() } satisfies Entry, KEY);
     });
     return true;
   } catch {
@@ -62,7 +56,7 @@ export async function saveHandoff(
 }
 
 /** The waiting file, read and removed in one transaction so no other tab can read it too. */
-export async function takeHandoff(): Promise<Handoff | undefined> {
+export async function takeHandoff(): Promise<File | undefined> {
   try {
     const entry = await inTransaction<Entry | undefined>(
       "readwrite",
@@ -75,7 +69,7 @@ export async function takeHandoff(): Promise<Handoff | undefined> {
       },
     );
     if (!entry || Date.now() - entry.at > MAX_AGE_MS) return undefined;
-    return { file: entry.file, source: entry.source ?? "page" };
+    return entry.file;
   } catch {
     return undefined;
   }

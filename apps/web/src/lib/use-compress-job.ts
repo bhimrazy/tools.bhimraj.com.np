@@ -124,8 +124,6 @@ export function useCompressJob({
   const [phase, setPhase] = useState<Phase>("empty");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [dragging, setDragging] = useState(false);
-  /** A file shared to the app, waiting for the visitor to say "Use this photo". Not read yet. */
-  const [offered, setOffered] = useState<File | null>(null);
   /** The rule the current file was last run with, to tell whether settings changed since. */
   const [ranWith, setRanWith] = useState<SizeRule | null>(null);
 
@@ -162,9 +160,9 @@ export function useCompressJob({
   // Tells the page's update bar (src/lib/bind-update.ts) to wait while this tool holds a file.
   useEffect(() => {
     const island = root.current?.closest("[data-island]");
-    island?.toggleAttribute("data-busy", phase !== "empty" || offered !== null);
+    island?.toggleAttribute("data-busy", phase !== "empty");
     return () => island?.removeAttribute("data-busy");
-  }, [phase, offered]);
+  }, [phase]);
 
   // The worker is shared by the page, so unmounting only stops this tool's own job.
   useEffect(() => () => job.current?.abort(), []);
@@ -179,12 +177,7 @@ export function useCompressJob({
     if (waiting) void run(waiting, opts);
     else if (isHandoffUrl() && acceptsHandoff()) {
       clearHandoffUrl();
-      void takeHandoff().then((handoff) => {
-        if (!handoff) return;
-        // A shared file may come from any site, so it waits for a tap before it is read.
-        if (handoff.source === "share") setOffered(handoff.file);
-        else void run(handoff.file, opts);
-      });
+      void takeHandoff().then((f) => f && run(f, opts));
     }
     // Mount-only: later changes to the target or handlers must not re-run the handoff.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -288,17 +281,6 @@ export function useCompressJob({
   const focusPicker = () =>
     requestAnimationFrame(() => fileInput.current?.focus());
 
-  const acceptOffered = () => {
-    const next = offered;
-    setOffered(null);
-    if (next) void run(next);
-  };
-
-  const declineOffered = () => {
-    setOffered(null);
-    focusPicker();
-  };
-
   const cancel = () => {
     job.current?.abort();
     setFrame(CENTRE_FRAME);
@@ -353,9 +335,6 @@ export function useCompressJob({
     applyCrop,
     failure,
     dragging,
-    offered,
-    acceptOffered,
-    declineOffered,
     run,
     cancel,
     reset,

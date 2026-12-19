@@ -102,105 +102,6 @@ test("the update bar waits while a tool holds a file", async ({
   await expect(page.getByText("Update ready")).toBeHidden();
 });
 
-/** Posts `file` to the share target the way the phone's share sheet does. */
-async function share(
-  page: Page,
-  file: { b64: string; name: string; type: string },
-) {
-  await page.evaluate(({ b64, name, type }) => {
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], name, { type }));
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.enctype = "multipart/form-data";
-    form.action = "/share-target";
-    const input = document.createElement("input");
-    input.type = "file";
-    input.name = "file";
-    input.files = transfer.files;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-  }, file);
-}
-
-test("a shared photo is kept on the device and used only after a tap", async ({
-  page,
-}, testInfo) => {
-  await page.goto("/compress-image");
-  await waitForWorker(page);
-  const photo = await makeImage(page, {
-    name: "shared.jpg",
-    width: 1200,
-    height: 900,
-  });
-
-  await Promise.all([
-    page.waitForURL(/\/compress-image\?file=1/),
-    share(page, {
-      b64: photo.buffer.toString("base64"),
-      name: photo.name,
-      type: photo.mimeType,
-    }),
-  ]);
-  // Offered, not run: no preview, no result, no download until the tap.
-  await expect(page.getByText("shared.jpg")).toBeVisible();
-  await page.waitForTimeout(1000);
-  await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Use this photo" }).click();
-  const { filename } = await downloadResult(page, testInfo);
-  expect(filename).toContain("shared");
-});
-
-test("a shared photo can be refused", async ({ page }) => {
-  await page.goto("/compress-image");
-  await waitForWorker(page);
-  const photo = await makeImage(page, {
-    name: "no.jpg",
-    width: 800,
-    height: 600,
-  });
-  await Promise.all([
-    page.waitForURL(/\/compress-image\?file=1/),
-    share(page, {
-      b64: photo.buffer.toString("base64"),
-      name: photo.name,
-      type: photo.mimeType,
-    }),
-  ]);
-  await page.getByRole("button", { name: "Not this one" }).click();
-  await expect(
-    page.getByRole("button", { name: "Use this photo" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
-});
-
-test("something that is not an image opens the tool empty", async ({
-  page,
-}) => {
-  await page.goto("/compress-image");
-  await waitForWorker(page);
-  await page.evaluate(() => {
-    const transfer = new DataTransfer();
-    transfer.items.add(new File(["hello"], "note.txt", { type: "text/plain" }));
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.enctype = "multipart/form-data";
-    form.action = "/share-target";
-    const input = document.createElement("input");
-    input.type = "file";
-    input.name = "file";
-    input.files = transfer.files;
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-  });
-  await page.waitForURL((u) => u.pathname === "/compress-image" && !u.search);
-  await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
-});
-
 test("the kill switch removes the worker and every cache", async ({ page }) => {
   await page.goto("/compress-image");
   await waitForWorker(page);
@@ -235,7 +136,7 @@ test("the kill switch removes the worker and every cache", async ({ page }) => {
     .toBe(true);
 });
 
-test("the worker and its kill switch are served uncached, and the manifest takes shares", async ({
+test("the worker and its kill switch are served uncached, and the manifest has the shortcuts", async ({
   request,
 }) => {
   for (const path of ["/sw.js", "/sw-kill.js"]) {
@@ -247,10 +148,8 @@ test("the worker and its kill switch are served uncached, and the manifest takes
     );
   }
   const manifest = await (await request.get("/manifest.webmanifest")).json();
-  expect(manifest.share_target).toMatchObject({
-    method: "POST",
-    action: "/share-target",
-  });
+  expect(manifest.share_target).toBeUndefined();
+  expect(manifest.file_handlers).toBeUndefined();
   expect(manifest.shortcuts.map((s: { url: string }) => s.url)).toContain(
     "/forms/np/psc/lok-sewa-application",
   );

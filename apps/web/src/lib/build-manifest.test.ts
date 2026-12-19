@@ -1,22 +1,12 @@
 import { expect, test } from "bun:test";
 import { buildManifest } from "./build-manifest";
 
-test("the manifest takes shares and opens images only while the worker can handle them", () => {
-  const normal = buildManifest({ kill: false });
-  expect(normal.share_target).toMatchObject({
-    method: "POST",
-    action: "/share-target",
-  });
-  expect(normal.file_handlers?.length).toBeGreaterThan(0);
-
-  const kill = buildManifest({ kill: true });
-  expect(kill).not.toHaveProperty("share_target");
-  expect(kill).not.toHaveProperty("file_handlers");
-  expect(kill.shortcuts.length).toBe(normal.shortcuts.length);
+test("the manifest has no share target or file handler", () => {
+  const manifest = buildManifest();
+  expect(manifest).not.toHaveProperty("share_target");
+  expect(manifest).not.toHaveProperty("file_handlers");
 });
 
 test("every URL in the manifest is relative, so it follows whichever host serves it", () => {
-  expect(JSON.stringify(buildManifest({ kill: false }))).not.toMatch(
-    /https?:\/\//,
-  );
+  expect(JSON.stringify(buildManifest())).not.toMatch(/https?:\/\//);
 });

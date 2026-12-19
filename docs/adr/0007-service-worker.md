@@ -3,7 +3,7 @@
 Status: accepted (2026-12-19).
 
 - **Why.** The site is meant to feel like an app on a phone: it opens from the Home Screen, works
-  after one visit with no signal, takes a photo shared from the gallery, and shows an update prompt
+  after one visit with no signal, and shows an update prompt
   instead of silently serving old code. All of that needs a worker. The manifest already said
   `display: standalone` with nothing behind it.
 - **One worker, hand-written.** `src/sw/sw.ts`, about 6 KB built, no Workbox. Scope is `/`. A second
@@ -22,7 +22,7 @@ Status: accepted (2026-12-19).
     takes over 3 seconds (then the page is the one this device last installed, which can lag a size rule
     corrected since until the new worker is applied), and to a small `/offline` page for anything never stored. Pages are matched
     ignoring the query, so `?file=1` works offline.
-  - Never touched: other origins, non-GET requests (except the share target below), anything else.
+  - Never touched: other origins, non-GET requests, anything else.
     Nothing a visitor makes is stored in Cache Storage.
 - **Versioning.** The cache is named `tools-shell-<hash>`, where the hash covers the content of every
   precached file and `vercel.json`. A header-only change (a CSP fix) changes no file, but a stored page
@@ -31,23 +31,17 @@ Status: accepted (2026-12-19).
 - **Updates.** A new worker waits. The page shows "Update ready" with Reload and Later, only when no
   tool holds a file or result (`data-busy`), and reloads only when the visitor presses Reload. The page
   also looks for a new version when an installed app returns to the front, at most hourly.
-- **Share target and file handler.** The manifest's `share_target` posts to `/share-target`, which the
-  worker answers on the device: it keeps the first image through `src/lib/handoff.ts` (same database,
-  same 60 second limit, same purge), tagged `share`, then redirects to `/compress-image?file=1`. A
-  non-image or an oversized file opens the tool empty. Any site can post to that URL and the worker
-  can't tell a share sheet from a form, so a shared file is not read, previewed or compressed until the
-  visitor taps "Use this photo". `file_handlers` uses the page's `launchQueue` the same way.
-- **A share with no worker reaches the host.** Without a controlling worker the browser's share is a
-  plain multipart POST to the static host, which answers 404 after receiving the body. Nothing in a
-  static site can prevent that, so three things narrow it: the Install control appears only once a worker
-  controls the page; precache retries each file and fails only if a page is missing; and the kill-switch
-  build drops `share_target` and `file_handlers` from the manifest.
+- **No share target or file handler (deferred).** Sharing a photo to the installed app and "Open with"
+  were built and removed. A share is a plain upload to the host unless a worker is in control, and a
+  static host can't refuse it, so it would break "files never leave the device" in edge cases. We'll
+  add it back only with a design in which a file body can never reach the server. The manifest has
+  neither field.
 - **Kill switch.** `SW_KILL=1 bun run build` writes a worker that deletes every cache, unregisters
   itself and reloads open pages, as `sw.js`. It has no fetch handler. `dist/sw-kill.js` always holds
   the same code, so e2e tests it. Steps are in [deployment.md](../deployment.md).
 - **Privacy.** The worker has no code that fetches another origin, `check-csp` fails the build if
   `sw.js` holds an absolute URL or `importScripts`, and `privacy.e2e.ts` records the worker's own
   requests as well as the page's. The CSP is unchanged: `worker-src 'self'` already covers it.
-- **Install.** A footer control opens the browser's install prompt where there is one. On iOS, which
+- **Install.** A footer control (shown only once a worker controls the page) opens the browser's install prompt where there is one. On iOS, which
   has no prompt, a hint with the steps shows once on Safari, and the same control reopens it. What
   was dismissed or installed is two flags in localStorage.
