@@ -22,6 +22,14 @@ test("pages, the 404 page and assets carry vercel.json's security headers", asyn
   const csp = home.headers()["content-security-policy"];
   expect(csp).toContain("connect-src 'self'");
   expect(csp).toContain("script-src 'self';");
+  // The camera is allowed on form pages only (where "Take photo" is); the microphone never.
+  const policy = async (path: string) =>
+    (await request.get(path)).headers()["permissions-policy"] ?? "";
+  const form = await policy("/forms/us/state-dept/dv-lottery-entry");
+  expect(form).toMatch(/^camera=\(self\),/);
+  expect(form).toContain("microphone=()");
+  for (const path of ["/", "/compress-image", "/forms", "/no-such-page"])
+    expect(await policy(path)).toMatch(/^camera=\(\),/);
   const cached = await request.get(await asset);
   expect(cached.headers()["cache-control"]).toContain("immutable");
 });

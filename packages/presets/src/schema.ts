@@ -13,6 +13,18 @@ const isoDate = z
     return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
   }, "invalid calendar date");
 
+const share = z.number().gt(0).lt(1);
+const guideBand = z
+  .strictObject({
+    range: z.tuple([share, share]),
+    source: z.strictObject({
+      url: z.url({ protocol: /^https$/ }),
+      label: z.string().min(1),
+    }),
+    verifiedAt: isoDate.nullable(),
+  })
+  .refine((b) => b.range[0] < b.range[1], "range must be [min, max]");
+
 export const presetSchema = z
   .object({
     id: slug,
@@ -46,6 +58,9 @@ export const presetSchema = z
     formLocalName: z
       .strictObject({ lang: z.enum(["ne", "bn"]), text: z.string().min(1) })
       .optional(),
+    guide: z
+      .strictObject({ head: guideBand, eyesFromBottom: guideBand })
+      .optional(),
     notes: z.string().optional(),
   })
   .strict()
@@ -64,6 +79,10 @@ export const presetSchema = z
   .refine(
     (p) => p.verifiedAt === null || p.source !== null,
     "verifiedAt requires a source",
+  )
+  .refine(
+    (p) => !p.guide || (p.kind === "photo" && p.rule.fit === "cover"),
+    "only cropped photos have a guide",
   );
 
 // Compile-time drift check: every Preset must satisfy the schema's output type

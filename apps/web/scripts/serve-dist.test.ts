@@ -31,6 +31,14 @@ describe("toSourcePattern", () => {
     expect(astro.test("/x/_astro/y.js")).toBe(false);
   });
 
+  test("((?!prefix).*) matches every path that does not start with the prefix", () => {
+    const notForms = toSourcePattern("/((?!forms/).*)");
+    expect(notForms.test("/")).toBe(true);
+    expect(notForms.test("/forms")).toBe(true);
+    expect(notForms.test("/compress-image")).toBe(true);
+    expect(notForms.test("/forms/np/psc/lok-sewa-application")).toBe(false);
+  });
+
   test("refuses syntax it does not implement", () => {
     expect(() => toSourcePattern("/:slug")).toThrow(/unsupported/);
     expect(() => toSourcePattern("/(a|b)")).toThrow(/unsupported/);
@@ -62,6 +70,15 @@ describe("createHandler", () => {
       expect(res.status).toBe(308);
       expect(res.headers.get("Location")).toBe(to!);
     }
+  });
+
+  test("allows the camera on form pages only", async () => {
+    const policy = async (path: string) =>
+      (await get(path)).headers.get("Permissions-Policy");
+    expect(await policy("/forms/psc")).toStartWith("camera=(self),");
+    for (const path of ["/", "/compress-image", "/nope"])
+      expect(await policy(path)).toStartWith("camera=(),");
+    expect(await policy("/forms/psc")).toContain("microphone=()");
   });
 
   test("marks hashed assets immutable", async () => {
