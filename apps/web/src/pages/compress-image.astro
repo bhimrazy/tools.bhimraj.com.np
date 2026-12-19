@@ -1,11 +1,18 @@
 ---
-import { formPath, groupByForm } from "@tools/presets";
+import { formPath, groupByForm, uploadPath } from "@tools/presets";
 import CompressIsland from "../components/CompressIsland.astro";
 import Learn from "../components/Learn.astro";
 import Base from "../layouts/Base.astro";
-import { getFormName } from "../lib/form-name";
+import { getFormName, getUploadName } from "../lib/form-name";
+import { formatSizeRule } from "../lib/format";
 
 const forms = [...groupByForm().values()].map((u) => u[0]!);
+// "Use it for a form": every upload, in the forms' order.
+const uploads = [...groupByForm().values()].flat().map((p) => ({
+  title: getUploadName(p),
+  href: uploadPath(p),
+  detail: formatSizeRule(p.rule),
+}));
 ---
 
 <Base
@@ -41,7 +48,7 @@ const forms = [...groupByForm().values()].map((u) => u[0]!);
     }? Each form page sets the size for you.
   </p>
 
-  <CompressIsland />
+  <CompressIsland forms={uploads} />
 
   <Learn
     steps={[

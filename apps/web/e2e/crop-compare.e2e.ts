@@ -94,9 +94,18 @@ test("dragging the frame with a pointer moves the crop", async ({
   await expect(photo.getByRole("link", { name: /^Download/ })).toBeVisible({
     timeout: 60_000,
   });
-  const box = (await photo
-    .getByRole("application", { name: "Crop frame" })
-    .boundingBox())!;
+  // On a phone the result scrolls into view under the frame; bring the frame back first.
+  await expect(photo.locator("#photo-result-heading")).toBeFocused();
+  const frame = photo.getByRole("application", { name: "Crop frame" });
+  await frame.scrollIntoViewIfNeeded();
+  await expect
+    .poll(async () => {
+      const a = (await frame.boundingBox())!.y;
+      await page.waitForTimeout(100);
+      return a === (await frame.boundingBox())!.y;
+    })
+    .toBe(true);
+  const box = (await frame.boundingBox())!;
   const y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();

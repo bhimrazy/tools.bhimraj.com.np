@@ -25,9 +25,10 @@ export function ResultBand({
   result: JobResult;
   rule: SizeRule;
   originalBytes: number;
-  /** Kit slots: a smaller figure. */
+  /** Kit slots: a smaller figure, and an h3 under the slot's h2. */
   small?: boolean;
 }) {
+  const Heading = small ? "h3" : "h2";
   const pass = result.fitsBytes;
   const state = getGaugeState(result.bytes, rule.maxBytes, rule.minBytes);
   const fig = formatFigureKb(result.bytes, pass);
@@ -38,13 +39,15 @@ export function ResultBand({
     : `under ${maxKb} KB`;
   return (
     <div
+      // After a job, this block is scrolled into view with its heading focused (reveal()).
+      data-reveal
       className={cn(
         "grid gap-2.5 animate-in fade-in-0 duration-300",
         small ? "p-4" : "px-[18px] pt-[18px] pb-3.5",
         pass ? "on-band" : "bg-status-bad-soft text-ink",
       )}
     >
-      <h2
+      <Heading
         id={id}
         ref={headingRef}
         tabIndex={-1}
@@ -55,7 +58,7 @@ export function ResultBand({
           className={cn("size-5 shrink-0", !pass && "text-status-bad")}
         />
         {formatVerdict(result.bytes, rule)}
-      </h2>
+      </Heading>
       <Suspense
         fallback={
           <span className={cn("figure", small && "figure-sm")}>
@@ -74,6 +77,7 @@ export function ResultBand({
         lo={lo}
         hi={rule.maxBytes}
         at={result.bytes}
+        atText={`${fig} KB`}
         from={isMotionAllowed() ? originalBytes : undefined}
         state={pass ? "fits" : state}
         label={`${fig} KB. Your limit is ${limitText}.`}

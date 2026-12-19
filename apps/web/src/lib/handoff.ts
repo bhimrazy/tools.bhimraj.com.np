@@ -97,6 +97,20 @@ export async function purgeHandoff(search = location.search): Promise<void> {
   }
 }
 
+/** `href` with the flag that tells the page a file is waiting; any `#upload` stays last. */
+export function toHandoffHref(href: string): string {
+  const [path, hash] = href.split("#");
+  const url = new URL(path!, location.origin);
+  url.searchParams.set(HANDOFF_PARAM, "1");
+  return `${url.pathname}${url.search}${hash ? `#${hash}` : ""}`;
+}
+
+/** Keeps `file` on this device for the page at `href`, then opens it there. */
+export async function openWithHandoff(file: File, href: string) {
+  const kept = await saveHandoff(file);
+  location.assign(kept ? toHandoffHref(href) : href);
+}
+
 export const isHandoffUrl = (search = location.search) =>
   new URLSearchParams(search).has(HANDOFF_PARAM);
 

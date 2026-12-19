@@ -608,17 +608,27 @@
   .gauge .g-off {
     fill: var(--color-rail-try);
   }
-  .gauge .g-mark {
+  /* The pin: a head and a needle through the rail, with a halo in the rail colour. */
+  .gauge .g-mark,
+  .gauge .g-needle {
     fill: var(--color-rail-mark);
     stroke: var(--color-rail);
-    stroke-width: 3;
+    stroke-width: 1;
   }
-  .gauge[data-state="fits"] .g-mark {
+  .gauge .g-mark {
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .gauge[data-state="fits"] :is(.g-mark, .g-needle) {
     fill: var(--color-signal-bright);
   }
-  .gauge[data-state="over"] .g-mark,
-  .gauge[data-state="under"] .g-mark {
+  .gauge[data-state="over"] :is(.g-mark, .g-needle),
+  .gauge[data-state="under"] :is(.g-mark, .g-needle) {
     fill: var(--color-status-bad-bright);
+  }
+  .gauge text.g-at {
+    font-size: 13px;
+    font-weight: 680;
   }
   .gauge text {
     fill: currentColor;

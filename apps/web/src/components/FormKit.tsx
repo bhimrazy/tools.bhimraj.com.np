@@ -86,11 +86,34 @@ export function FormKit({
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // Slots whose frame moved since their file was made, and how to make it again from the bar.
   const [cropChanged, setCropChanged] = useState<Record<string, boolean>>({});
+  // Slots whose file can't be opened: the bar's verb goes to the first of them.
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  // The result URL last downloaded from each slot, so the phone bar moves on to the next file.
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const applyCrop = useRef<Record<string, () => void>>({});
-  const ready = uploads.filter((u) => results[u.upload]?.fitsBytes);
-  const next = uploads.find((u) => !results[u.upload]?.fitsBytes);
-  const unverified = uploads.some((u) => !u.checkedOn);
   const many = uploads.length > 1;
+  const ready = uploads.filter((u) => results[u.upload]?.fitsBytes);
+  const next =
+    uploads.find((u) => failed[u.upload]) ??
+    uploads.find((u) => !results[u.upload]?.fitsBytes);
+  const isSaved = (u: KitUpload) =>
+    Boolean(saved[u.upload]) && saved[u.upload] === results[u.upload]?.url;
+  // All ready: phones save one file per tap (a .zip is hard to open on a phone), so the bar's verb
+  // is the first file not saved yet. On a wider screen that slot's own Download is the filled one.
+  const toSave = next
+    ? undefined
+    : many
+      ? ready.find((u) => !isSaved(u))
+      : ready[0];
+  const savedCount = ready.filter(isSaved).length;
+  // After the click: React re-renders inside the click, and the bar's link would point at the
+  // next file before the browser follows it.
+  const markSaved = (u: KitUpload) => {
+    const url = results[u.upload]?.url;
+    if (url)
+      setTimeout(() => setSaved((prev) => ({ ...prev, [u.upload]: url })));
+  };
+  const unverified = uploads.some((u) => !u.checkedOn);
   const zipName = `${path.split("/").pop()}.zip`;
 
   const onResult = (upload: string) => (r: JobResult | null) => {
@@ -100,9 +123,9 @@ export function FormKit({
     if (r?.fitsBytes) recordRecentForm(path, formName);
   };
 
-  // Download all: one .zip of the ready files, rebuilt whenever one changes.
+  // Download all: one .zip once every file is ready, rebuilt whenever one changes.
   useEffect(() => {
-    if (!many || !ready.length) return setZipUrl(null);
+    if (!many || ready.length < uploads.length) return setZipUrl(null);
     let url: string | null = null;
     let live = true;
     void Promise.all(
@@ -126,19 +149,18 @@ export function FormKit({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
+  // Secondary: each slot's own Download is the main way to save.
   const downloadAll = zipUrl && (
     <a
-      className={cn(buttonVariants(), "h-auto min-h-14 justify-start py-2")}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        "justify-start self-start",
+      )}
       href={zipUrl}
       download={zipName}
     >
       <Download aria-hidden="true" />
-      <span className="grid text-left leading-tight">
-        {ready.length === uploads.length
-          ? "Download all"
-          : `Download ${ready.length} of ${uploads.length} files`}
-        <small className="text-xs font-medium opacity-85">as one .zip</small>
-      </span>
+      Download all as .zip
     </a>
   );
 
@@ -184,6 +206,15 @@ export function FormKit({
                     : { ...prev, [u.upload]: changed },
                 )
               }
+              onFailed={(isFailed) =>
+                setFailed((prev) =>
+                  Boolean(prev[u.upload]) === isFailed
+                    ? prev
+                    : { ...prev, [u.upload]: isFailed },
+                )
+              }
+              downloadIsMain={!many || toSave?.upload === u.upload}
+              onSaved={() => markSaved(u)}
               applyCrop={applyCrop}
             />
           );
@@ -210,17 +241,28 @@ export function FormKit({
       )}
 
       <ActionBar
-        glyph={next ? "idle" : "fits"}
+        glyph={next && failed[next.upload] ? "err" : next ? "idle" : "fits"}
+        bad={Boolean(next && failed[next.upload])}
         figure={
-          many
-            ? `${ready.length} of ${uploads.length} ready`
-            : single?.fitsBytes
-              ? `${formatFigureKb(single.bytes, true)} KB`
-              : next && cropChanged[next.upload]
-                ? "Crop changed"
-                : `No ${lower(uploads[0]!.label)} yet`
+          next && failed[next.upload]
+            ? "Can't open"
+            : many
+              ? next || savedCount === 0
+                ? `${ready.length} of ${uploads.length} ready`
+                : `${savedCount} of ${uploads.length} saved`
+              : single?.fitsBytes
+                ? `${formatFigureKb(single.bytes, true)} KB`
+                : next && cropChanged[next.upload]
+                  ? "Crop changed"
+                  : `No ${lower(uploads[0]!.label)} yet`
         }
-        caption={next ? `Next: ${lower(next.label)}` : meets}
+        caption={
+          next && failed[next.upload]
+            ? next.label
+            : next
+              ? `Next: ${lower(next.label)}`
+              : meets
+        }
       >
         {next && cropChanged[next.upload] ? (
           <Button onClick={() => applyCrop.current[next.upload]?.()}>
@@ -234,21 +276,21 @@ export function FormKit({
             data-bar-action
             className={cn(buttonVariants(), "cursor-pointer")}
           >
-            Add {lower(next.label)}
+            {failed[next.upload]
+              ? `Choose another ${lower(next.label)}`
+              : results[next.upload]
+                ? `Use another ${lower(next.label)}`
+                : `Add ${lower(next.label)}`}
           </label>
-        ) : many && zipUrl ? (
-          <a className={cn(buttonVariants())} href={zipUrl} download={zipName}>
-            <Download aria-hidden="true" />
-            Download all
-          </a>
-        ) : single ? (
+        ) : toSave && results[toSave.upload] ? (
           <a
             className={cn(buttonVariants())}
-            href={single.url}
-            download={single.filename}
+            href={results[toSave.upload]!.url}
+            download={results[toSave.upload]!.filename}
+            onClick={() => markSaved(toSave)}
           >
             <Download aria-hidden="true" />
-            Download {lower(uploads[0]!.label)}
+            Download {lower(toSave.label)}
           </a>
         ) : null}
       </ActionBar>
@@ -266,6 +308,9 @@ function KitSlot({
   onToggle,
   onResult,
   onCropChanged,
+  onFailed,
+  downloadIsMain,
+  onSaved,
   applyCrop,
 }: {
   slot: KitUpload;
@@ -279,6 +324,10 @@ function KitSlot({
   onToggle: () => void;
   onResult: (r: JobResult | null) => void;
   onCropChanged: (changed: boolean) => void;
+  onFailed: (failed: boolean) => void;
+  /** This slot's Download is the view's main action (filled; in the bar on phones). */
+  downloadIsMain: boolean;
+  onSaved: () => void;
   applyCrop: React.RefObject<Record<string, () => void>>;
 }) {
   const { upload, kind, label, rule, ruleText, source, checkedOn } = slot;
@@ -306,6 +355,8 @@ function KitSlot({
   // Report on change only; the callback identity may change every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onCropChanged(cropChanged), [cropChanged]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onFailed(phase === "error"), [phase]);
   const Icon = KIND_ICON[kind];
   const noun = lower(label);
   const pass = result?.fitsBytes ?? false;
@@ -341,6 +392,7 @@ function KitSlot({
       aria-labelledby={`${upload}-heading`}
       ref={job.root}
       data-tool-slot
+      data-reveal
       className="group/slot relative flex scroll-mt-20 flex-col overflow-hidden rounded-xl border border-line bg-card"
     >
       <input
@@ -354,6 +406,13 @@ function KitSlot({
         aria-labelledby={phase === "working" ? undefined : chooseId}
         data-bar-target={isNext ? "" : undefined}
         onChange={job.onInput}
+        // The input sits at the slot's top; bring the button its focus ring is drawn on into view,
+        // clear of the phone's action bar (html scroll-padding-bottom).
+        onFocus={() =>
+          document
+            .getElementById(chooseId)
+            ?.scrollIntoView({ block: "nearest" })
+        }
       />
       <p className="sr-only" role="status" aria-live="polite">
         {reading
@@ -409,6 +468,7 @@ function KitSlot({
             )}
             href={result.url}
             download={result.filename}
+            onClick={onSaved}
             aria-label={`Download ${noun}`}
           >
             <Download aria-hidden="true" />
@@ -434,6 +494,55 @@ function KitSlot({
           </button>
         )}
       </header>
+
+      {/* An error sits right under the header, with its way out beside it. */}
+      {phase === "error" && failure && (
+        <div
+          role="alert"
+          className="flex gap-2.5 border-b border-line bg-status-bad-soft p-4"
+        >
+          <StatusGlyph
+            status="err"
+            className="mt-0.5 size-5 shrink-0 text-status-bad"
+          />
+          <div className="grid flex-1 justify-items-start gap-2">
+            <div className="grid gap-0.5">
+              <h3
+                ref={job.alertHeading}
+                tabIndex={-1}
+                className="text-[15px] font-[650]"
+              >
+                {failure.title}
+              </h3>
+              <p className="text-sm text-ink-2">{failure.message}</p>
+            </div>
+            <label
+              id={chooseId}
+              htmlFor={inputId}
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "cursor-pointer bg-card",
+                focusRing,
+                // On phones the action bar holds this verb.
+                isNext && "max-md:hidden",
+              )}
+            >
+              Choose another {noun}
+            </label>
+            {canTakePhoto && (
+              <Button
+                ref={takeButton}
+                variant="outline"
+                className="bg-card"
+                onClick={openCamera}
+              >
+                <Camera aria-hidden="true" />
+                Take photo
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div
         id={bodyId}
@@ -515,56 +624,15 @@ function KitSlot({
               lo={lo}
               hi={rule.maxBytes}
               at={original.bytes}
+              atText={`Now ${formatFileSize(original.bytes)}`}
               state="pending"
               label={`Now ${formatFileSize(original.bytes)}. Your limit is ${limitText}.`}
               loText={lo ? `${minBytesToKb(lo)} KB` : undefined}
               hiText={`${maxKb} KB`}
             />
           )}
-          {phase === "done" && result && (
-            <ResultChecks result={result} rule={rule} />
-          )}
-          <p className="text-[13px] text-ink-2">
-            <span className="text-muted-foreground">Size rule: </span>
-            <span className="num" translate="no">
-              {ruleText}
-            </span>
-          </p>
-          {checkedOn ? (
-            <p className="flex items-start gap-2 text-[13px] text-ink-2">
-              <BadgeCheck
-                aria-hidden="true"
-                className="mt-px size-4 shrink-0 text-status-ok"
-                strokeWidth={2}
-              />
-              Checked {checkedOn} against the official notice.
-            </p>
-          ) : (
-            <p className="flex items-start gap-2 text-[13px] text-ink-2">
-              <StatusGlyph
-                status="unv"
-                className="mt-px size-4 shrink-0 text-status-warn"
-              />
-              Rule not checked yet. Check your notice.
-            </p>
-          )}
 
-          {phase === "error" && failure && (
-            <div
-              role="alert"
-              className="flex gap-2.5 rounded-lg bg-status-bad-soft p-3"
-            >
-              <StatusGlyph
-                status="err"
-                className="mt-0.5 size-5 shrink-0 text-status-bad"
-              />
-              <div className="grid gap-0.5">
-                <h3 className="text-[15px] font-[650]">{failure.title}</h3>
-                <p className="text-sm text-ink-2">{failure.message}</p>
-              </div>
-            </div>
-          )}
-
+          {/* Verdict (above), then the main action, then replace, then the proof and the rule. */}
           {camera === "failed" && (
             <p role="alert" className="text-sm text-ink-2">
               The camera couldn't load. Check your connection, then try again.
@@ -591,31 +659,55 @@ function KitSlot({
               id={chooseId}
               htmlFor={inputId}
               className={cn(
-                buttonVariants({ variant: "link" }),
-                "min-h-11 cursor-pointer justify-self-start",
+                buttonVariants({ variant: "outline" }),
+                "cursor-pointer justify-self-start",
                 focusRing,
               )}
             >
               Use another {noun}
             </label>
           ) : result ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {pass ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {pass && (
                 <a
                   className={cn(
-                    buttonVariants({ variant: single ? "default" : "outline" }),
-                    // On phones the bar holds this verb for a one-file form.
-                    single && "max-md:hidden",
+                    buttonVariants({
+                      variant: downloadIsMain ? "default" : "outline",
+                    }),
+                    // On phones the bar holds this verb.
+                    downloadIsMain && "max-md:hidden",
                   )}
                   href={result.url}
                   download={result.filename}
+                  onClick={onSaved}
                 >
                   <Download aria-hidden="true" />
                   Download {noun}
                 </a>
-              ) : (
+              )}
+              <label
+                id={chooseId}
+                htmlFor={inputId}
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "cursor-pointer",
+                  focusRing,
+                  // A file that doesn't fit: on phones the action bar holds this verb.
+                  isNext && !pass && "max-md:hidden",
+                )}
+              >
+                Use another {noun}
+              </label>
+              {canTakePhoto && (
+                <Button ref={takeButton} variant="outline" onClick={openCamera}>
+                  <Camera aria-hidden="true" />
+                  Take a new photo
+                </Button>
+              )}
+              {!pass && (
+                // A file that misses the rule is only ever a link, and always last.
                 <a
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-[550] underline"
+                  className="inline-flex min-h-11 basis-full items-center gap-2 text-sm font-[550] underline"
                   href={result.url}
                   download={result.filename}
                 >
@@ -623,29 +715,8 @@ function KitSlot({
                   Download the {fig} KB file anyway
                 </a>
               )}
-              <label
-                id={chooseId}
-                htmlFor={inputId}
-                className={cn(
-                  buttonVariants({ variant: "link" }),
-                  "min-h-11 cursor-pointer",
-                  focusRing,
-                )}
-              >
-                Use another {noun}
-              </label>
-              {canTakePhoto && (
-                <Button
-                  ref={takeButton}
-                  variant="link"
-                  className="min-h-11"
-                  onClick={openCamera}
-                >
-                  Take a new photo
-                </Button>
-              )}
             </div>
-          ) : (
+          ) : phase === "error" ? null : (
             <div className="grid justify-items-start gap-2">
               <div className="flex flex-wrap gap-2">
                 <label
@@ -684,6 +755,34 @@ function KitSlot({
                 </span>
               </p>
             </div>
+          )}
+
+          {phase === "done" && result && (
+            <ResultChecks result={result} rule={rule} />
+          )}
+          <p className="text-[13px] text-ink-2">
+            <span className="text-muted-foreground">Size rule: </span>
+            <span className="num" translate="no">
+              {ruleText}
+            </span>
+          </p>
+          {checkedOn ? (
+            <p className="flex items-start gap-2 text-[13px] text-ink-2">
+              <BadgeCheck
+                aria-hidden="true"
+                className="mt-px size-4 shrink-0 text-status-ok"
+                strokeWidth={2}
+              />
+              Checked {checkedOn} against the official notice.
+            </p>
+          ) : (
+            <p className="flex items-start gap-2 text-[13px] text-ink-2">
+              <StatusGlyph
+                status="unv"
+                className="mt-px size-4 shrink-0 text-status-warn"
+              />
+              Rule not checked yet. Check your notice.
+            </p>
           )}
 
           {camera === "open" && (
@@ -878,12 +977,7 @@ function KitSummary({
         </div>
       )}
       {withDownload && (
-        <div className="grid content-start gap-2">
-          {download}
-          <p className="text-[13px] text-muted-foreground">
-            Or download each file from its own slot.
-          </p>
-        </div>
+        <div className="grid content-start gap-2">{download}</div>
       )}
     </section>
   );

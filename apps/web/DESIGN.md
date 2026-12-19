@@ -80,15 +80,18 @@ only on things that float. Buttons are 48px (`sm` 44px on phone, 40px from 640px
   band. "by Bhimraj" is 55% of "Tools" on the same baseline; never drop or stack it.
 - **Status glyphs** (`StatusGlyph.tsx`): fits, work, no, err, unv, idle, all drawn from the ring.
   Always pair one with a word. The Fits glyph describes a file, never a size rule.
-- **Fit gauge** (`FitsGauge.tsx`): SVG with percentage attributes, so it server-renders without a
-  `style` attribute. The upper limit sits at two thirds; ticks above the marker; a file that fits
-  is a sky circle, one that doesn't is a magenta diamond. Figures round down on a pass and up on a
-  fail (`formatFigureKb`).
+- **Size meter** (`FitsGauge.tsx`): a read-only rail, `role="img"` with a sentence, never focusable. SVG
+  with percentage attributes, so it server-renders without a `style` attribute. The upper limit sits at
+  two thirds; limit ticks with their numbers below the rail, drawn above the pin. The file's size is a
+  pin (a head and a 2px needle through the rail) with its figure above it ("64.4 KB", "Now 1.2 MB").
+  A file that fits has a sky downward pin; one that doesn't has a magenta diamond head, so the state
+  never rests on colour alone. No round thumb: on a rail, a round knob means "drag me", and only real
+  sliders have one. Figures round down on a pass and up on a fail (`formatFigureKb`).
 - **Silhouette** (`Silhouette.tsx`): a form's upload shape at true proportion, filled with `sunk` and
   never dashed, in a 40px box (search results, the dropped file) or 20px beside each upload in a home
   form row. `SilhouetteFrame` is the large version in an empty kit slot, with the pixel width above and
   height beside it; the whole shape is a tap target for the slot's file input.
-- **Fit motion**: when a result appears, the gauge marker moves from the original file's size to the
+- **Fit motion**: when a result appears, the meter's pin moves from the original file's size to the
   saved size (420ms, `--ease-settle`, an SVG `<animate>` so nothing inline is needed) and the result
   band fades in. Under `prefers-reduced-motion` the animate element is not rendered and durations are 0.
 
@@ -107,7 +110,11 @@ is hidden globally.
 
 `Slider` (Base UI) has a 44px-tall control, a `sunk` track filled with `primary`, and a 20px `surface` thumb
 with an ink edge and the standard focus outline. It server-renders a style attribute, so it only appears in
-code that renders after hydration.
+code that renders after hydration. Uses: the crop zoom, and the size limit on `/compress-image`
+(`KbSlider.tsx`), directly under the KB field: round stops from 10 KB to 1 MB on a log scale
+(`lib/kb-scale.ts`), `aria-valuetext` "50 KB", "10 KB" and "1 MB" under its ends. It moves the field live
+and makes the file only on release (a key held makes it once the keys stop). Until its code loads, an SVG
+copy of the same track and thumb holds its place, so nothing shifts.
 
 `FilePreview.tsx` is the preview area after a file is chosen, on the tool page and in every kit slot. It
 loads with `React.lazy` once a file exists and draws only from the worker's display-size copy:
@@ -179,25 +186,43 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
   plain script, never React.
 - **Tool page: one work slot.** The task sentence and the drop area sit in one card (the limit is
   text; no gauge before a file); after a file it becomes preview plus result in the same card. When the
-  tool also made the image narrower to reach the limit, the result says so.
+  tool also made the image narrower to reach the limit, the result says so. The result, its band and
+  the phone bar all read the rule the file was made with. A chip, the slider or the format makes the
+  file again at once; a typed value (KB, width, height) marks the result stale instead: "Settings
+  changed", "This file was made for under 100 KB", and "Make it again" becomes the main action while
+  the old file drops to a link. "Use it for a form" lists every form upload and carries the original
+  file to the chosen one (`lib/handoff.ts`), where it is made to that rule.
+- **Order of a result, everywhere.** Verdict, then the main action, then "Use another {noun}" (outline),
+  then the proof (checks, compare, rule), then the source. A file that misses its rule, or was made for
+  other settings, is only ever a link, and comes last among the actions. On phones the main action
+  lives in the bar; on desktop it sits directly under the verdict.
+- **Focus after a change.** A new result focuses its verdict heading and scrolls the band to the top on
+  phones (only as far as needed on wider screens; instant under reduced motion). An error focuses the
+  alert's heading. A setting changed after a result leaves focus on the control.
 - **Kit (form page).** H1 "{name} {kinds} size". One slot per upload, side by side from 768px: header
   with the upload's name ("Lok Sewa photo"), status glyph and word (on the band when it fits; "Meets our rule" while the rule is unchecked,
   "Ready" once checked), the shape at true proportion, then the result checks, the rule line, and
   either "Rule not checked yet. Check your notice." (amber glyph) or "Checked {date} against the official
   notice." (badge-check glyph in the text colour) once per upload; both states carry the same weight. "Where this rule comes from" is a closed
   disclosure at the foot of each slot (source, "Report a different rule"). The next slot's button is
-  filled, the others outlined; per-slot Download is outlined when "Download all" exists. On phones a
-  ready slot folds to one row (figure, status, download icon, chevron) once another slot is being
-  worked on. One summary below: checklist with "n of m files ready", one sunk panel (the not-checked note, or "Checked {date}"
-  with the linked source and "Report a different rule"), and
-  "Download all" (a store-only .zip, `lib/zip.ts`) only when a file is ready. Preset `notes` are never
+  filled, the others outlined. A file that can't be opened shows its alert right under the slot
+  header, with "Choose another {noun}" inside it. Once every file is ready, each slot's own Download
+  is the way to save: the first one not saved yet is filled (in the bar on phones), the rest outlined.
+  On phones a ready slot folds to one row (figure, status, download icon, chevron) once another slot is
+  being worked on. One summary below: checklist with "n of m files ready", one sunk panel (the
+  not-checked note, or "Checked {date}" with the linked source and "Report a different rule"), and
+  an outlined "Download all as .zip" (store-only, `lib/zip.ts`) only when every file is ready. Preset `notes` are never
   rendered.
 - **Phone action bar** (`ActionBar.tsx`): sticky to the bottom while its tool is on screen, one figure
   and one verb ("98.7 KB · Download image", "1 of 2 ready · Add signature"), the same verb the slot
-  uses ("Crop changed · Use this crop" after the frame moves). In-slot buttons that repeat its verb are hidden below 768px. Its file action stays a `<label>`
+  uses ("Crop changed · Use this crop" after the frame moves; "Can't open · Choose another signature"
+  after an error; "Settings changed · Make it again" on the tool page). With every file of a kit ready,
+  it saves one file per tap ("Download photo", then "Download signature", counting "1 of 2 saved"); a
+  .zip is hard to open on a phone, so it is never the bar's verb. In-slot buttons that repeat its verb are hidden below 768px. Its file action stays a `<label>`
   (it works before the island loads); keyboard users reach the file input, whose focus ring is drawn on
   the bar's button (`data-bar-target` / `data-bar-action` in global.css). `scroll-padding-bottom` below
-  768px keeps focus clear of the bar.
+  768px keeps focus clear of the bar; a kit's hidden file input scrolls the button it is drawn on into
+  view when it takes focus.
 - **Before the island loads.** A tap on a button only starts the load, so `load-island.ts` holds it and
   replays it once the island is ready. A link to `/compress-image#custom` opens the width and height
   fields and focuses Width without waiting for the code.
@@ -219,5 +244,6 @@ Check your notice before you submit." Sentence case, no exclamation marks, no em
 - Content pages ship no JavaScript except `/theme.js` (about 1 KB gzip). Tool islands load their
   code on first use and must work as server HTML until then (see `docs/adr/0005-react-islands.md`);
   a URL with a query (a size rule from search, a file from home) loads it at once.
-- 44px tap targets, visible focus, AA contrast, 360px width, light and dark.
+- 44px tap targets, visible focus, AA contrast, 360px width, light and dark. Nothing scrolls sideways at
+  320px (400% zoom): below 360px the header tightens its gaps, lockup and nav text.
 - `prefers-reduced-motion` sets all durations to 0.

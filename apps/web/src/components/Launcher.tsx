@@ -18,7 +18,7 @@ import {
 import { readImageSize } from "@tools/image/image-size";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
-import { HANDOFF_PARAM, saveHandoff } from "../lib/handoff";
+import { openWithHandoff } from "../lib/handoff";
 import { markIslandReady, takePendingFile } from "../lib/pending-file";
 import {
   matchesFigures,
@@ -84,13 +84,6 @@ async function readImage(file: File): Promise<Dropped | null> {
   }
 }
 
-const withHandoff = (href: string) => {
-  const [path, hash] = href.split("#");
-  const url = new URL(path!, location.origin);
-  url.searchParams.set(HANDOFF_PARAM, "1");
-  return `${url.pathname}${url.search}${hash ? `#${hash}` : ""}`;
-};
-
 /** Home: search first, then a file dropped on the band is routed to the tool that can use it. */
 export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
   const [query, setQuery] = useState("");
@@ -112,6 +105,20 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
   const formsFit = forms.every((f) => matchesFigures(f, q));
   const open = query.trim().length > 0;
   const limitKb = q.maxKb ?? DEFAULT_KB;
+  // One short line for screen readers, said once typing pauses, instead of the whole list.
+  const others = tools.length + (customHref ? 1 : 0);
+  const matchText = !open
+    ? ""
+    : forms.length
+      ? `${forms.length} ${forms.length === 1 ? "form matches" : "forms match"}.`
+      : others
+        ? `No form matches. ${others} other ${others === 1 ? "result" : "results"}.`
+        : "No match.";
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSaid(matchText), 400);
+    return () => clearTimeout(t);
+  }, [matchText]);
 
   useEffect(() => {
     const island = root.current?.closest("[data-island]");
@@ -167,8 +174,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
   const go = async (e: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (!dropped) return;
     e.preventDefault();
-    const kept = await saveHandoff(dropped.file);
-    location.assign(kept ? withHandoff(href) : href);
+    await openWithHandoff(dropped.file, href);
   };
 
   // Arrow keys move between the field and the results; Escape clears.
@@ -290,11 +296,13 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
             Searches stay on this device. Use the down arrow to move to the
             results.
           </p>
+          <p className="sr-only" role="status">
+            {said}
+          </p>
 
           <div
             ref={results}
             id="search-results"
-            aria-live="polite"
             className={cn(
               open &&
                 "mt-2 overflow-hidden rounded-xl border border-line bg-card shadow-e2 animate-in fade-in-0 slide-in-from-top-1 duration-150",
@@ -406,7 +414,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
           </div>
         </form>
 
-        <div className="-mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <span className="mr-0.5 shrink-0 text-[13px] text-muted-foreground">
             Try
           </span>
@@ -446,11 +454,15 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
         onDrop={onDrop}
         data-tool-slot
       >
+        {/* Named here too: their visible labels are gone once a file is shown, and then they leave
+            the Tab order. The camera has no label from 768px, so it is not a stop there either. */}
         <input
           id={DROP_ID}
           type="file"
           accept="image/*"
           className="sr-only"
+          aria-label="Choose a file"
+          tabIndex={dropped ? -1 : undefined}
           onChange={onPick}
         />
         <input
@@ -458,7 +470,9 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
           type="file"
           accept="image/*"
           capture="environment"
-          className="sr-only"
+          className="sr-only md:hidden"
+          aria-label="Take a photo"
+          tabIndex={dropped ? -1 : undefined}
           onChange={onPick}
         />
         {!dropped ? (
@@ -547,7 +561,13 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               </p>
               <button
                 type="button"
-                onClick={() => setDropped(null)}
+                onClick={() => {
+                  setDropped(null);
+                  // The panel holding focus is gone: go back to the picker (its ring shows on "Choose a file").
+                  requestAnimationFrame(() =>
+                    document.getElementById(DROP_ID)?.focus(),
+                  );
+                }}
                 className="grid size-11 cursor-pointer place-items-center rounded-full text-on-band hover:bg-on-band/10"
                 aria-label="Remove this file"
               >
@@ -567,6 +587,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
                   lo={top.minBytes}
                   hi={top.maxBytes}
                   at={dropped.file.size}
+                  atText={`Now ${formatFileSize(dropped.file.size)}`}
                   state="pending"
                   label={`${top.title}: ${top.limitText}. This file is ${formatFileSize(dropped.file.size)} now.`}
                   loText={top.minKb ? `${top.minKb} KB` : undefined}
