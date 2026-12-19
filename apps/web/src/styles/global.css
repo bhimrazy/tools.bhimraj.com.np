@@ -110,6 +110,8 @@
   --color-status-warn-icon: var(--amber-500);
   --color-on-image: var(--white);
   --color-image-scrim: rgb(10 10 10 / 0.75);
+  /* The camera view, dark in both themes so the picture reads true. */
+  --color-viewfinder: var(--neutral-950);
   --color-scrim: rgb(10 10 10 / 0.5);
 
   --font-sans:

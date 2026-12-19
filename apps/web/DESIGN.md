@@ -49,6 +49,7 @@ check every text pair still reaches 4.5:1 and every border, glyph and gauge part
 | `status-bad` (shadcn `destructive`)   | fuchsia-700    | fuchsia-300 | doesn't fit, can't open. Magenta, never red                |
 | `status-warn`, `status-warn-icon`     | ink, amber-500 | amber-400   | not-checked glyph only                                     |
 | `rail-*`                              |                |             | the fit gauge                                              |
+| `viewfinder`                          | neutral-950    | neutral-950 | the camera view, dark in both themes; text is `on-image`   |
 
 Two names differ from the design system because shadcn already uses them: the system's
 `color-muted` (help text) is `muted-foreground` here, and shadcn's `muted` is the `sunk` fill.
@@ -138,6 +139,26 @@ loads with `React.lazy` once a file exists and draws only from the worker's disp
   never drawn wider than the preview's own pixels (`lib/compare-view.ts`), and Zoom 2× is offered only
   where the preview still has the pixels for it: the original never looks worse than it is. It fades in, and not under reduced
   motion.
+
+`CameraSheet.tsx` is guided capture for photo slots ("Take photo", beside "Add photo"; never on signatures). It
+loads with `import()` only when tapped and is a native modal `<dialog>` (focus stays inside, Escape closes or
+cancels the timer, focus returns to "Take photo"), full screen on phones and 440px wide from 640px:
+
+- **Tips** (`CaptureIntro.tsx`), four steps with Skip, Back and Next, shown until seen once (`localStorage`);
+  the "?" in the camera reopens them.
+- **Camera**, on `viewfinder`: the viewfinder has the saved photo's exact shape, the front camera's preview
+  is mirrored (the saved photo never is), and `CaptureGuide.tsx` draws the framing in SVG: the official eye
+  band and smallest and largest head for forms whose preset has a `guide` (DV), else one outline captioned
+  "Guide, not an official size". A band whose figures are not checked against their source is dashed and
+  labelled "Eye band: guide, not checked yet", and the caption says only "around" it. A hint pill ("Too dark…", "Busy background…") comes from a 160 px copy read
+  twice a second; it never blocks. Self-timer Off / 3 s / 10 s with a large countdown, Cancel, and an
+  optional beep; torch only where the camera offers one.
+- **Review**: the photo as saved with the guide over it, "This is how others see you." for the front camera,
+  a short "Check it yourself" list, and Retake (outline) / Use photo (filled), which hands a JPEG to the slot.
+- **Focus**: the camera's title while it starts, the shutter once it is on, Cancel during the countdown,
+  the heading of a notice. Escape, Enter or Space cancel a countdown; Escape otherwise closes.
+- **Can't open**: plain words for denied, missing, busy or unsupported, Try again, and "Use your camera app"
+  (a file input with `capture`).
 
 `ResultChecks.tsx` is the measured result, shared by the tool page and kit slots: size with its byte
 count, format, and width and height, each with a tick, or a magenta cross when it misses the rule. Icons are `lucide-react`, imported

@@ -112,6 +112,34 @@ test("DV entry photo matches the DV-2026 instructions", () => {
   expect(p?.source?.url).toStartWith("https://www.govinfo.gov/");
 });
 
+test("DV photo guide: official head and eye ranges, each cited", () => {
+  const guide = getPreset("us-state-dept-dv-lottery-entry-photo")?.guide;
+  expect(guide?.head.range).toEqual([0.5, 0.69]);
+  expect(guide?.head.source.url).toStartWith("https://www.govinfo.gov/");
+  expect(guide?.eyesFromBottom.range).toEqual([0.56, 0.69]);
+  expect(guide?.eyesFromBottom.source.url).toStartWith(
+    "https://travel.state.gov/",
+  );
+});
+
+test("only DV has an official guide; Lok Sewa and Teletalk photos get the generic one", () => {
+  const withGuide = presets.filter((p) => p.guide).map((p) => p.id);
+  expect(withGuide).toEqual(["us-state-dept-dv-lottery-entry-photo"]);
+});
+
+test("schema rejects a guide on a signature or an inverted range", () => {
+  const dv = structuredClone(getPreset("us-state-dept-dv-lottery-entry-photo"));
+  const sig = structuredClone(presets.find((p) => p.kind === "signature"));
+  if (!dv?.guide || !sig) throw new Error("missing preset");
+  expect(presetSchema.safeParse({ ...sig, guide: dv.guide }).success).toBe(
+    false,
+  );
+  const head = { ...dv.guide.head, range: [0.69, 0.5] };
+  expect(
+    presetSchema.safeParse({ ...dv, guide: { ...dv.guide, head } }).success,
+  ).toBe(false);
+});
+
 test("data passes the zod schema", () => {
   expect(validatePresets(presets)).toHaveLength(presets.length);
 });
