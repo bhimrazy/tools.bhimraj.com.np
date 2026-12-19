@@ -471,6 +471,8 @@ function CompareStage({
     isPreview ? getCompareMaxWidth(limits) : Infinity,
   );
   const zoomOk = !isPreview || canZoomCompare(limits, width);
+  // Report on change only; the callback identity may change every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => onCanZoom(zoomOk), [zoomOk]);
   const [split, setSplit] = useState(50);
   const range = useRef<HTMLInputElement>(null);

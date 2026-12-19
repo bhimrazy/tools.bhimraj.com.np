@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the bench page global has no shared type */
 import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "vite";
@@ -54,7 +55,9 @@ try {
             peak,
             metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? 0,
           );
-        } catch {}
+        } catch {
+          // the page may have closed between samples
+        }
       }, 50);
       const r: JobResult = await page.evaluate(
         ([j, w]) => (window as any).bench.run(j, w),

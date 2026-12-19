@@ -115,6 +115,8 @@ export function FormKit({
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
+    // Rebuild the zip only when the results change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
   const downloadAll = zipUrl && (
@@ -284,6 +286,8 @@ function KitSlot({
   });
   const { phase, original, result, failure, cropChanged } = job;
   applyCrop.current[upload] = job.applyCrop;
+  // Report on change only; the callback identity may change every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onCropChanged(cropChanged), [cropChanged]);
   const Icon = KIND_ICON[kind];
   const noun = lower(label);

@@ -8,7 +8,7 @@
     try {
       var v = localStorage.getItem(KEY);
       return v === "light" || v === "dark" ? v : "system";
-    } catch (e) {
+    } catch {
       return "system";
     }
   }
@@ -42,7 +42,9 @@
       try {
         if (v === "system") localStorage.removeItem(KEY);
         else localStorage.setItem(KEY, v);
-      } catch (e) {}
+      } catch {
+        /* storage blocked: keep the in-memory choice */
+      }
       apply(v);
       show(v);
       if (focus)

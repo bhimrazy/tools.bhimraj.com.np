@@ -172,6 +172,8 @@ export function useCompressJob({
       clearHandoffUrl();
       void takeHandoff().then((f) => f && run(f, opts));
     }
+    // Mount-only: later changes to the target or handlers must not re-run the handoff.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

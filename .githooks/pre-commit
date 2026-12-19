@@ -1,2 +1,6 @@
 #!/bin/sh
-exec bun fmt --staged
+bun fmt --staged || exit 1
+if bun lint --help >/dev/null 2>&1; then
+  exec bun lint --staged
+fi
+echo "bun lint needs Bun 1.5+; skipped (CI runs it)"

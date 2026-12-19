@@ -25,15 +25,15 @@ Planned channels reuse `packages/image`: `apps/extension`, `apps/android` (TWA) 
 
 ## Develop
 
-Requires [Bun](https://bun.com) 1.4.4 (pinned in `package.json`).
+Requires [Bun](https://bun.com) 1.5.0 (pinned in `package.json`).
 
 ```sh
 bun install
 bun run dev        # web app
-bun run verify         # format check, host check, typecheck, tests, build
+bun run verify         # format check, lint, host check, typecheck, tests, build
 ```
 
-Bun's built-ins do the toolchain work: `bun fmt`, `bun check`, `bun test`, `bun run --filter`.
+Bun's built-ins do the toolchain work: `bun fmt`, `bun lint`, `bun check`, `bun test`, `bun run --filter`.
 
 ## Testing
 
