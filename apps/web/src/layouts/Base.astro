@@ -30,6 +30,7 @@ const themes = [
 ] as const;
 const footLink = "block py-3 text-ink-2 no-underline hover:text-ink hover:underline md:py-[3px]";
 const canonical = absoluteUrl(path);
+const ogImage = absoluteUrl("/og.png");
 const fullTitle = path === "/" ? title : `${title} · Tools by Bhimraj`;
 const nav = [
   { id: "forms", href: "/#forms", label: "Forms" },
@@ -57,7 +58,11 @@ const nav = [
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tools by Bhimraj: photos and signatures at the exact size your form asks for." />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body class="flex min-h-dvh flex-col bg-paper text-ink">
     <a
