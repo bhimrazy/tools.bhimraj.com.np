@@ -104,12 +104,6 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
       setH(positive(typedH) ? typedH : "");
       if (positive(typedW) || positive(typedH) || location.hash === "#custom")
         setCustomOpen(true);
-      // A #custom landing focused Width before hydration; keep it there if focus was lost.
-      if (
-        location.hash === "#custom" &&
-        document.activeElement === document.body
-      )
-        requestAnimationFrame(() => wInput.current?.focus());
       return toCustomRule(typedKb, typedW, typedH, format);
     },
   });

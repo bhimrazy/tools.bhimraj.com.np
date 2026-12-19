@@ -134,11 +134,13 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
 - **Kit (form page).** H1 "{name} {kinds} size". One slot per upload, side by side from 768px: header
   with status glyph and word (on the band when it fits; "Meets our rule" while the rule is unchecked,
   "Ready" once checked), the shape at true proportion, then the result checks, the rule line, and
-  "Rule not checked yet. Check your notice." once per upload. "Where this rule comes from" is a closed
+  either "Rule not checked yet. Check your notice." (amber glyph) or "Checked {date} against the official
+  notice." (badge-check glyph in the text colour) once per upload; both states carry the same weight. "Where this rule comes from" is a closed
   disclosure at the foot of each slot (source, "Report a different rule"). The next slot's button is
   filled, the others outlined; per-slot Download is outlined when "Download all" exists. On phones a
   ready slot folds to one row (figure, status, download icon, chevron) once another slot is being
-  worked on. One summary below: checklist with "n of m files ready", the not-checked note once, and
+  worked on. One summary below: checklist with "n of m files ready", one sunk panel (the not-checked note, or "Checked {date}"
+  with the linked source and "Report a different rule"), and
   "Download all" (a store-only .zip, `lib/zip.ts`) only when a file is ready. Preset `notes` are never
   rendered.
 - **Phone action bar** (`ActionBar.tsx`): sticky to the bottom while its tool is on screen, one figure

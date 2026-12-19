@@ -4,6 +4,7 @@ import {
   type SizeRule,
   type UploadKind,
 } from "@tools/presets";
+import BadgeCheck from "lucide-react/icons/badge-check";
 import Check from "lucide-react/icons/check";
 import ChevronDown from "lucide-react/icons/chevron-down";
 import ChevronRight from "lucide-react/icons/chevron-right";
@@ -450,7 +451,12 @@ function KitSlot({
             </span>
           </p>
           {checkedOn ? (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="flex items-start gap-2 text-[13px] text-ink-2">
+              <BadgeCheck
+                aria-hidden="true"
+                className="mt-px size-4 shrink-0 text-status-ok"
+                strokeWidth={2}
+              />
               Checked {checkedOn} against the official notice.
             </p>
           ) : (
@@ -614,6 +620,11 @@ function KitSummary({
   download?: React.ReactNode;
 }) {
   const readyCount = uploads.filter((u) => results[u.upload]?.fitsBytes).length;
+  // One date and source for the summary, only when every upload shares them.
+  const dates = new Set(uploads.map((u) => u.checkedOn));
+  const checkedOn = dates.size === 1 ? uploads[0]?.checkedOn : null;
+  const urls = new Set(uploads.map((u) => u.source?.url));
+  const source = urls.size === 1 ? (uploads[0]?.source ?? null) : null;
   const withDownload = Boolean(download);
   return (
     <section
@@ -623,8 +634,7 @@ function KitSummary({
         download !== undefined &&
           (withDownload
             ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)] md:gap-6"
-            : unverified &&
-              "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:gap-6"),
+            : "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:gap-6"),
       )}
     >
       <div className="grid content-start gap-3">
@@ -688,6 +698,38 @@ function KitSummary({
                 ? `Source: ${sourceLabel}.`
                 : "We have not found an official source for these figures yet."}
             </p>
+            <p className="text-ink-2">
+              <a href={reportUrl} rel="noopener noreferrer external">
+                Report a different rule
+              </a>{" "}
+              <span className="text-muted-foreground">({REPORT_HINT})</span>
+            </p>
+          </div>
+        </div>
+      )}
+      {!unverified && (
+        <div className="flex items-start gap-2.5 self-start rounded-lg bg-sunk px-3.5 py-3 text-sm">
+          <BadgeCheck
+            aria-hidden="true"
+            className="mt-px size-5 shrink-0 text-status-ok"
+            strokeWidth={2}
+          />
+          <div className="grid gap-1.5">
+            <p>
+              <b className="font-semibold">
+                {checkedOn ? `Checked ${checkedOn}.` : "Checked."}
+              </b>{" "}
+              We checked these size rules against the official notice. Rules can
+              change, so read your notice too.
+            </p>
+            {source && (
+              <p className="text-ink-2">
+                Source:{" "}
+                <a href={source.url} rel="noopener noreferrer external">
+                  {source.label}
+                </a>
+              </p>
+            )}
             <p className="text-ink-2">
               <a href={reportUrl} rel="noopener noreferrer external">
                 Report a different rule

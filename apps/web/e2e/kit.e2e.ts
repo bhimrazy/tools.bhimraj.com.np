@@ -62,6 +62,28 @@ test("a kit says not checked once per upload and never prints research notes", a
   await expect(page.locator("main")).not.toContainText("u.S.");
 });
 
+test("a checked form says when it was checked and links its source", async ({
+  page,
+}) => {
+  await page.goto("/forms/bd/teletalk/job-application");
+  await expect(
+    page.getByText(/^Checked .+ against the official notice\.$/),
+  ).toHaveCount(2);
+  await expect(
+    page.getByText("Rule not checked yet.", { exact: false }),
+  ).toHaveCount(0);
+  const summary = page.getByRole("region", {
+    name: "Before you submit the form",
+  });
+  await expect(summary.getByRole("link", { name: /Teletalk/ })).toHaveAttribute(
+    "href",
+    /^https:/,
+  );
+  await expect(
+    summary.getByRole("link", { name: "Report a different rule" }),
+  ).toBeVisible();
+});
+
 test("a kit result shows the measured size, bytes, format and pixels", async ({
   page,
 }) => {

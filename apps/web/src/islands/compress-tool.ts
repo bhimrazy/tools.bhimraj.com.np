@@ -7,7 +7,10 @@ function openCustomRule() {
   const details = document.querySelector<HTMLDetailsElement>("details#custom");
   if (!details) return;
   details.open = true;
-  details.querySelector<HTMLInputElement>("input")?.focus();
+  // The browser clears focus when it scrolls to the fragment after parsing, so focus a frame later.
+  requestAnimationFrame(() =>
+    details.querySelector<HTMLInputElement>("input")?.focus(),
+  );
 }
 
 openCustomRule();
