@@ -140,24 +140,28 @@ describe("watchdog", () => {
 
 test("abort and dispose reject with AbortError", async () => {
   const { image } = fakeImageWorker();
-  expect(image.compress(file, opts, AbortSignal.abort())).rejects.toMatchObject(
-    { name: "AbortError" },
-  );
+  await expect(
+    image.compress(file, opts, AbortSignal.abort()),
+  ).rejects.toMatchObject({ name: "AbortError" });
 
   const ctrl = new AbortController();
   const running = image.compress(file, opts);
   const queued = image.compress(file, opts, ctrl.signal);
   const pending = image.compress(file, opts);
   ctrl.abort();
-  expect(queued).rejects.toMatchObject({ name: "AbortError" });
+  const queuedAborted = expect(queued).rejects.toMatchObject({
+    name: "AbortError",
+  });
   image.dispose();
-  expect(running).rejects.toMatchObject({
-    name: "AbortError",
-    code: "aborted",
-  });
-  expect(pending).rejects.toMatchObject({
-    name: "AbortError",
-    code: "aborted",
-  });
-  await Promise.allSettled([running, queued, pending]);
+  await Promise.all([
+    queuedAborted,
+    expect(running).rejects.toMatchObject({
+      name: "AbortError",
+      code: "aborted",
+    }),
+    expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+      code: "aborted",
+    }),
+  ]);
 });

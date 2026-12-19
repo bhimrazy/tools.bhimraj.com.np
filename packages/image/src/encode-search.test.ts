@@ -202,8 +202,10 @@ describe("free-size jobs choose scale first", () => {
 describe("validation and abort", () => {
   test("rejects invalid targets", async () => {
     const { encode } = fakeEncoder();
-    expect(searchEncoding(encode, { maxBytes: 0 })).rejects.toThrow(RangeError);
-    expect(
+    await expect(searchEncoding(encode, { maxBytes: 0 })).rejects.toThrow(
+      RangeError,
+    );
+    await expect(
       searchEncoding(encode, { maxBytes: 10, minBytes: 20 }),
     ).rejects.toThrow(RangeError);
   });
@@ -220,8 +222,7 @@ describe("validation and abort", () => {
       maxBytes: 300_000,
       signal: ctrl.signal,
     });
-    expect(run).rejects.toMatchObject({ name: "AbortError" });
-    await run.catch(() => {});
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
     expect(calls).toHaveLength(2);
   });
 
@@ -231,8 +232,7 @@ describe("validation and abort", () => {
       maxBytes: 300_000,
       signal: AbortSignal.abort(),
     });
-    expect(run).rejects.toMatchObject({ name: "AbortError" });
-    await run.catch(() => {});
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
     expect(calls).toHaveLength(0);
   });
 });
