@@ -284,3 +284,34 @@ test("Teletalk gets the generic guide, labelled as not official", async ({
   ).toBeVisible();
   await expect(sheet.getByText("Eyes inside the band")).toHaveCount(0);
 });
+
+test("after one visit the camera opens with no network (its chunk is in the app cache)", async ({
+  page,
+  context,
+}) => {
+  await skipIntro(page);
+  await page.goto(DV);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const name = (await caches.keys()).find((k) =>
+            k.startsWith("tools-shell-"),
+          );
+          if (!navigator.serviceWorker.controller || !name) return false;
+          const stored = await (await caches.open(name)).keys();
+          return stored.some((r) => r.url.includes("/_astro/CameraSheet."));
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+
+  await context.setOffline(true);
+  await page.goto(DV);
+  await page.getByRole("button", { name: "Take photo" }).click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Take photo", exact: true }),
+  ).toBeEnabled();
+});
