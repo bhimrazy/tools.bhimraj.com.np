@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && bun scripts/check-csp.ts",
+    "build": "astro build && bun scripts/build-sw.ts && bun scripts/check-csp.ts",
     "check:csp": "bun scripts/check-csp.ts",
     "preview": "bun scripts/serve-dist.ts",
     "typecheck": "astro check",

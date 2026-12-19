@@ -11,6 +11,9 @@ Read `README.md` for the layout and `docs/adr/` for decisions before changing st
 - **Low-end Android first.** Target a 2–3 GB phone: one job at a time, workers
   terminated when idle, decoded images kept under 16,777,216 px (iOS canvas cap),
   heavy code loaded only via dynamic `import()` when a tool needs it.
+- **One service worker, hand-written** (`apps/web/src/sw`, `docs/adr/0007-service-worker.md`). It stores the app
+  shell only, never a visitor's file or result, and handles only same-origin requests. `/sw.js` stays outside
+  the immutable cache rule, and the kill switch in `docs/deployment.md` stays tested.
 - **Presets are the product.** Every preset in `packages/presets` cites a source and a
   `verifiedAt` date, or is `null` and shown as not checked yet. Never invent a figure.
 - **Host-neutral.** The production host lives only in `packages/site/src/origin.ts`;

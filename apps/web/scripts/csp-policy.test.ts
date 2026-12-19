@@ -89,6 +89,22 @@ const bypasses: [string, Config][] = [
       redirects: [{ source: "/a", destination: "https://x.example" }],
     },
   ],
+  [
+    "an immutable rule that reaches the worker",
+    withRule("Cache-Control", "/(.*)", "public, max-age=31536000, immutable"),
+  ],
+  [
+    "a long cache on the worker",
+    withRule("Cache-Control", "/sw.js", "public, max-age=31536000"),
+  ],
+  ["a wider worker scope", withRule("Service-Worker-Allowed", "/sw.js", "/")],
+  [
+    "no no-cache rule for the worker",
+    {
+      ...clone(),
+      headers: clone().headers!.filter((r) => r.source !== "/sw.js"),
+    },
+  ],
   ["no policy at all", { ...clone(), headers: [] }],
 ];
 

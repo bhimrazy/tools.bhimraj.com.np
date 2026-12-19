@@ -157,6 +157,13 @@ export function useCompressJob({
     return () => URL.revokeObjectURL(previewUrl);
   }, [original]);
 
+  // Tells the page's update bar (src/lib/bind-update.ts) to wait while this tool holds a file.
+  useEffect(() => {
+    const island = root.current?.closest("[data-island]");
+    island?.toggleAttribute("data-busy", phase !== "empty");
+    return () => island?.removeAttribute("data-busy");
+  }, [phase]);
+
   // The worker is shared by the page, so unmounting only stops this tool's own job.
   useEffect(() => () => job.current?.abort(), []);
 
