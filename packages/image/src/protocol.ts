@@ -1,5 +1,5 @@
 import type { ImageErrorCode } from "./errors";
-import type { CompressOptions, CompressResult } from "./index";
+import type { CompressOptions, CompressResult, ImagePreview } from "./index";
 
 export interface CompressRequest {
   id: number;
@@ -7,13 +7,19 @@ export interface CompressRequest {
   options: CompressOptions;
 }
 
+export interface PreviewRequest {
+  id: number;
+  file: Blob;
+  preview: true;
+}
+
 export interface CancelRequest {
   id: number;
   cancel: true;
 }
 
-export type WorkerRequest = CompressRequest | CancelRequest;
+export type WorkerRequest = CompressRequest | PreviewRequest | CancelRequest;
 
 export type WorkerResponse =
-  | { id: number; ok: true; result: CompressResult }
+  | { id: number; ok: true; result: CompressResult | ImagePreview }
   | { id: number; ok: false; code: ImageErrorCode; message: string };

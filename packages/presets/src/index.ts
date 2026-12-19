@@ -26,7 +26,7 @@ export interface SizeRule {
   format: OutputFormat;
   width?: number;
   height?: number;
-  /** "cover" crops from the centre; "contain" letterboxes on `background` so nothing is cut off */
+  /** "cover" crops to the shape (centred unless the user moves the frame); "contain" letterboxes on `background` so nothing is cut off */
   fit: "cover" | "contain";
   minBytes?: number;
   maxBytes: number;

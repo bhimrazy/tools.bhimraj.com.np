@@ -43,11 +43,12 @@ JavaScript on a tool page, measured on the built output (entry plus static impor
 | Same, after hydration (lazy)     | none                  | 143 KiB (49.1 KiB gz) |
 
 React DOM is about 68 KiB of the first-use load. The format select and the exact-size tooltip
-(Base UI's positioning code) load after hydration with `React.lazy`. The image worker is unchanged.
+(Base UI's positioning code) load after hydration with `React.lazy`; the crop frame and compare view
+(`FilePreview.tsx`, with the slider) load once a file is chosen. The image worker is unchanged.
 The first-use load starts when someone touches the tool, which is usually before the file picker
 closes; on a slow connection the tool may need a moment to respond to its first click.
 
-Only the components a page uses are installed (button, input, select, tooltip); others are added
+Only the components a page uses are installed (button, input, select, slider, tooltip); others are added
 with `bunx shadcn add` when a feature needs them.
 
 Since the v4 layout (home launcher, form kits) every page also loads `/theme.js` (about 1 KiB gz),

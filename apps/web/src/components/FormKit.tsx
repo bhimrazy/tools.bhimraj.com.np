@@ -13,7 +13,7 @@ import Download from "lucide-react/icons/download";
 import ScanLine from "lucide-react/icons/scan-line";
 import Signature from "lucide-react/icons/signature";
 import SquareUser from "lucide-react/icons/square-user";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { recordRecentForm } from "../lib/recent-forms";
@@ -56,9 +56,13 @@ export interface FormKitProps {
   sourceLabel: string | null;
 }
 
+/** The preview area's size: tall enough on a phone to move the frame with a thumb. */
+const STAGE = "h-[232px] border-b border-line bg-paper md:h-[252px]";
 const KIND_ICON = { photo: SquareUser, signature: Signature, scan: ScanLine };
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const REPORT_HINT = "on GitHub, free account needed";
+// The crop frame and compare view load once a file is chosen.
+const FilePreview = lazy(() => import("./FilePreview"));
 
 /** A form's kit: one slot per upload, side by side on desktop, and one summary with Download all. */
 export function FormKit({
@@ -73,6 +77,9 @@ export function FormKit({
   // Phone: ready slots fold to one row, except the one worked on last or one opened by hand.
   const [latest, setLatest] = useState<string | null>(null);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
+  // Slots whose frame moved since their file was made, and how to make it again from the bar.
+  const [cropChanged, setCropChanged] = useState<Record<string, boolean>>({});
+  const applyCrop = useRef<Record<string, () => void>>({});
   const ready = uploads.filter((u) => results[u.upload]?.fitsBytes);
   const next = uploads.find((u) => !results[u.upload]?.fitsBytes);
   const unverified = uploads.some((u) => !u.checkedOn);
@@ -154,6 +161,7 @@ export function FormKit({
             <KitSlot
               key={u.upload}
               slot={u}
+              formName={formName}
               single={!many}
               isNext={next?.upload === u.upload}
               canFold={canFold}
@@ -162,6 +170,14 @@ export function FormKit({
                 setOpened((prev) => ({ ...prev, [u.upload]: !prev[u.upload] }))
               }
               onResult={onResult(u.upload)}
+              onCropChanged={(changed) =>
+                setCropChanged((prev) =>
+                  prev[u.upload] === changed
+                    ? prev
+                    : { ...prev, [u.upload]: changed },
+                )
+              }
+              applyCrop={applyCrop}
             />
           );
         })}
@@ -193,11 +209,17 @@ export function FormKit({
             ? `${ready.length} of ${uploads.length} ready`
             : single?.fitsBytes
               ? `${formatFigureKb(single.bytes, true)} KB`
-              : `No ${lower(uploads[0]!.label)} yet`
+              : next && cropChanged[next.upload]
+                ? "Crop changed"
+                : `No ${lower(uploads[0]!.label)} yet`
         }
         caption={next ? `Next: ${lower(next.label)}` : meets}
       >
-        {next ? (
+        {next && cropChanged[next.upload] ? (
+          <Button onClick={() => applyCrop.current[next.upload]?.()}>
+            Use this crop
+          </Button>
+        ) : next ? (
           // A label, so it opens the picker before the island's code has loaded. Keyboard users
           // reach the file input itself; its focus ring is drawn here (global.css, data-bar-action).
           <label
@@ -229,14 +251,18 @@ export function FormKit({
 
 function KitSlot({
   slot,
+  formName,
   single,
   isNext,
   canFold,
   folded,
   onToggle,
   onResult,
+  onCropChanged,
+  applyCrop,
 }: {
   slot: KitUpload;
+  formName: string;
   single: boolean;
   /** The phone action bar's button is for this slot. */
   isNext: boolean;
@@ -245,6 +271,8 @@ function KitSlot({
   folded: boolean;
   onToggle: () => void;
   onResult: (r: JobResult | null) => void;
+  onCropChanged: (changed: boolean) => void;
+  applyCrop: React.RefObject<Record<string, () => void>>;
 }) {
   const { upload, kind, label, rule, ruleText, source, checkedOn } = slot;
   const inputId = `${upload}-file`;
@@ -256,7 +284,9 @@ function KitSlot({
     acceptsHandoff: () => single || location.hash === `#${upload}`,
     onResult,
   });
-  const { phase, original, result, failure } = job;
+  const { phase, original, result, failure, cropChanged } = job;
+  applyCrop.current[upload] = job.applyCrop;
+  useEffect(() => onCropChanged(cropChanged), [cropChanged]);
   const Icon = KIND_ICON[kind];
   const noun = lower(label);
   const pass = result?.fitsBytes ?? false;
@@ -267,15 +297,20 @@ function KitSlot({
     ? `${minBytesToKb(lo)}–${maxKb} KB`
     : `under ${maxKb} KB`;
   const fig = result ? formatFigureKb(result.bytes, pass) : "";
+  const alt = result
+    ? `Saved ${noun}, ${result.width} by ${result.height} pixels`
+    : `Your ${noun} before it is made smaller`;
   const status = result
     ? pass
       ? { glyph: "fits" as const, word: checkedOn ? "Ready" : "Meets our rule" }
       : { glyph: "no" as const, word: "Doesn't fit" }
-    : phase === "working"
-      ? { glyph: "work" as const, word: "Working" }
-      : phase === "error"
-        ? { glyph: "err" as const, word: "Can't open" }
-        : { glyph: "idle" as const, word: "Not added" };
+    : cropChanged && phase !== "working"
+      ? { glyph: "idle" as const, word: "Crop changed" }
+      : phase === "working"
+        ? { glyph: "work" as const, word: "Working" }
+        : phase === "error"
+          ? { glyph: "err" as const, word: "Can't open" }
+          : { glyph: "idle" as const, word: "Not added" };
 
   // The input is visually hidden, so its keyboard focus is drawn on the label that shows.
   const focusRing =
@@ -308,7 +343,9 @@ function KitSlot({
             ? `Making your ${noun} on this device…`
             : result
               ? `${label}: ${formatVerdict(result.bytes, rule)}`
-              : ""}
+              : cropChanged
+                ? `${label}: the frame moved. Use this crop to make the file again.`
+                : ""}
       </p>
       <header
         className={cn(
@@ -326,7 +363,7 @@ function KitSlot({
             id={`${upload}-heading`}
             className="text-base font-[650] tracking-[-0.01em]"
           >
-            {label}
+            {formName} {noun}
           </h2>
           {folded && (
             <span className="st num font-medium text-on-band-muted md:hidden">
@@ -384,28 +421,50 @@ function KitSlot({
         className={cn("flex flex-1 flex-col", folded && "max-md:hidden")}
       >
         {original ? (
-          <div className="relative grid h-[176px] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line bg-paper p-4 md:h-[212px]">
-            <img
-              src={result?.url ?? original.url}
-              alt={
-                result
-                  ? `Saved ${noun}, ${result.width} by ${result.height} pixels`
-                  : `Your ${noun} before it is made smaller`
+          <Suspense
+            fallback={
+              <div className={cn("grid place-items-center p-4", STAGE)}>
+                <img
+                  src={result?.url ?? original.previewUrl}
+                  alt={alt}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            }
+          >
+            <FilePreview
+              original={original}
+              result={result}
+              space={job.space}
+              frame={job.frame}
+              onFrame={job.setFrame}
+              cropChanged={cropChanged}
+              onApplyCrop={job.applyCrop}
+              applyIsMain={isNext}
+              applyInBar={isNext}
+              cropHint={
+                kind === "photo"
+                  ? "Move the frame to fit your face."
+                  : "Move the frame to choose what to keep."
               }
-              className="h-full w-full object-contain"
+              background={rule.background ?? "#ffffff"}
+              stageClassName={STAGE}
+              alt={alt}
+              overlay={
+                phase === "working" && (
+                  <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xs bg-image-scrim px-2.5 py-1.5 text-[13px] font-[550] text-on-image">
+                    Working on this device
+                  </span>
+                )
+              }
             />
-            {phase === "working" && (
-              <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xs bg-image-scrim px-2.5 py-1.5 text-[13px] font-[550] text-on-image">
-                Working on this device
-              </span>
-            )}
-          </div>
+          </Suspense>
         ) : (
           // The shape is a target too: tap it to choose, or drop a file on it.
           <label
             htmlFor={inputId}
             className={cn(
-              "grid h-[148px] cursor-pointer grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line p-4 transition-colors hover:bg-sunk/50 md:h-[212px]",
+              "grid h-[148px] cursor-pointer grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line p-4 transition-colors hover:bg-sunk/50 md:h-[252px]",
               job.dragging ? "bg-sunk" : "bg-paper",
             )}
             {...job.dropHandlers}
@@ -502,6 +561,18 @@ function KitSlot({
             >
               Cancel
             </Button>
+          ) : cropChanged ? (
+            <label
+              id={chooseId}
+              htmlFor={inputId}
+              className={cn(
+                buttonVariants({ variant: "link" }),
+                "min-h-11 cursor-pointer justify-self-start",
+                focusRing,
+              )}
+            >
+              Use another {noun}
+            </label>
           ) : result ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {pass ? (
@@ -556,7 +627,9 @@ function KitSlot({
               </label>
               <p className="text-[13px] text-muted-foreground">
                 {rule.fit === "cover"
-                  ? "We crop it from the centre to this shape."
+                  ? kind === "photo"
+                    ? "Then move the frame to fit your face."
+                    : "Then move the frame to choose what to keep."
                   : "We fit it on a white background, so nothing is cut off."}
                 <span className="max-md:hidden">
                   {" "}

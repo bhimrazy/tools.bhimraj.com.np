@@ -1,11 +1,16 @@
 import { ImageError, toErrorCode } from "./errors";
+import type { Size } from "./image-size";
+import type { Rect } from "./layout";
 import type {
   CancelRequest,
   CompressRequest,
+  PreviewRequest,
   WorkerResponse,
 } from "./protocol";
 
 export { ImageError, type ImageErrorCode } from "./errors";
+export type { Rect } from "./layout";
+export type { Size } from "./image-size";
 
 export type OutputFormat = "image/jpeg" | "image/webp";
 
@@ -19,6 +24,11 @@ export interface CompressOptions {
   format?: OutputFormat;
   /** CSS colour to flatten transparency onto (JPEG has no alpha). Default white. */
   background?: string;
+  /**
+   * With `fit: "cover"` and both sides set: the part of the source to keep, as fractions (0–1) of
+   * its width and height (see `crop-frame.ts`). Default: centred, as large as the source allows.
+   */
+  crop?: Rect;
 }
 
 export interface CompressResult {
@@ -31,6 +41,20 @@ export interface CompressResult {
   format: OutputFormat;
   /** false when the output is outside [minBytes, maxBytes] even at the smallest size tried */
   fitsBytes: boolean;
+  /** Where the output came from: `src` in fractions of the source, `dst` in fractions of the output. */
+  region: { src: Rect; dst: Rect };
+}
+
+/** A small copy for the page to show, and the source's own size (EXIF orientation applied). */
+export interface ImagePreview {
+  /** JPEG, longest side at most `PREVIEW_MAX_SIDE` (1600 px). */
+  blob: Blob;
+  width: number;
+  height: number;
+  /** The blob's own pixel size. */
+  previewSize: Size;
+  /** The size compress jobs decode the source to on this device (the pixel budget applied). */
+  decodedSize: Size;
 }
 
 export interface ImageWorker {
@@ -40,6 +64,8 @@ export interface ImageWorker {
     opts: CompressOptions,
     signal?: AbortSignal,
   ): Promise<CompressResult>;
+  /** A display-size copy, decoded in the worker; shares the one-job-at-a-time queue. */
+  preview(file: Blob, signal?: AbortSignal): Promise<ImagePreview>;
   /** Terminates the worker; the next call starts a fresh one. */
   dispose(): void;
 }
@@ -58,12 +84,14 @@ const IDLE_MS = 30_000;
 const TIMEOUT_MS = 60_000;
 const CANCEL_GRACE_MS = 5_000;
 
+type Task = { kind: "compress"; opts: CompressOptions } | { kind: "preview" };
+
 interface Job {
   id: number;
   file: Blob;
-  opts: CompressOptions;
+  task: Task;
   ctrl: AbortController;
-  resolve(result: CompressResult): void;
+  resolve(result: CompressResult | ImagePreview): void;
   reject(reason: unknown): void;
 }
 
@@ -157,8 +185,14 @@ export function createImageWorker(
 
   const runOnMain = (job: Job) => {
     import("./compress")
-      .then(({ compressImage }) =>
-        compressImage(job.file, job.opts, job.ctrl.signal),
+      .then(
+        ({
+          compressImage,
+          readPreview,
+        }): Promise<CompressResult | ImagePreview> =>
+          job.task.kind === "compress"
+            ? compressImage(job.file, job.task.opts, job.ctrl.signal)
+            : readPreview(job.file, undefined, job.ctrl.signal),
       )
       .then(
         (result) => finish(job, (j) => j.resolve(result)),
@@ -181,53 +215,70 @@ export function createImageWorker(
       timeoutMs,
       () => new ImageError("timeout", "Image processing took too long"),
     );
-    worker.postMessage({
-      id: job.id,
-      file: job.file,
-      options: job.opts,
-    } satisfies CompressRequest);
+    worker.postMessage(
+      job.task.kind === "compress"
+        ? ({
+            id: job.id,
+            file: job.file,
+            options: job.task.opts,
+          } satisfies CompressRequest)
+        : ({
+            id: job.id,
+            file: job.file,
+            preview: true,
+          } satisfies PreviewRequest),
+    );
+  }
+
+  function enqueue<T extends CompressResult | ImagePreview>(
+    file: Blob,
+    task: Task,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      if (signal?.aborted) return reject(signal.reason);
+      const onAbort = () => {
+        job.ctrl.abort(signal?.reason);
+        const i = queue.indexOf(job);
+        if (i >= 0) queue.splice(i, 1);
+        // The slot stays busy until the job stops, so the next one never overlaps it.
+        else if (running === job && worker) {
+          worker.postMessage({
+            id: job.id,
+            cancel: true,
+          } satisfies CancelRequest);
+          arm(
+            cancelGraceMs,
+            () => new ImageError("timeout", "Image worker didn't stop"),
+          );
+        }
+        reject(signal?.reason);
+      };
+      const job: Job = {
+        id: nextId++,
+        file,
+        task,
+        ctrl: new AbortController(),
+        resolve: (result) => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(result as T);
+        },
+        reject: (reason) => {
+          signal?.removeEventListener("abort", onAbort);
+          reject(reason);
+        },
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      queue.push(job);
+      next();
+    });
   }
 
   return {
-    compress(file, opts, signal) {
-      return new Promise<CompressResult>((resolve, reject) => {
-        if (signal?.aborted) return reject(signal.reason);
-        const onAbort = () => {
-          job.ctrl.abort(signal?.reason);
-          const i = queue.indexOf(job);
-          if (i >= 0) queue.splice(i, 1);
-          // The slot stays busy until the job stops, so the next one never overlaps it.
-          else if (running === job && worker) {
-            worker.postMessage({
-              id: job.id,
-              cancel: true,
-            } satisfies CancelRequest);
-            arm(
-              cancelGraceMs,
-              () => new ImageError("timeout", "Image worker didn't stop"),
-            );
-          }
-          reject(signal?.reason);
-        };
-        const job: Job = {
-          id: nextId++,
-          file,
-          opts,
-          ctrl: new AbortController(),
-          resolve: (result) => {
-            signal?.removeEventListener("abort", onAbort);
-            resolve(result);
-          },
-          reject: (reason) => {
-            signal?.removeEventListener("abort", onAbort);
-            reject(reason);
-          },
-        };
-        signal?.addEventListener("abort", onAbort, { once: true });
-        queue.push(job);
-        next();
-      });
-    },
+    compress: (file, opts, signal) =>
+      enqueue<CompressResult>(file, { kind: "compress", opts }, signal),
+    preview: (file, signal) =>
+      enqueue<ImagePreview>(file, { kind: "preview" }, signal),
     dispose() {
       stop();
       const err = new ImageError("aborted", "Image worker disposed");

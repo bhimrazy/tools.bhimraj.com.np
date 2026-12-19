@@ -10,8 +10,11 @@ export interface ImageOptions {
   name: string;
   width: number;
   height: number;
-  /** "photo": gradients + noise (hard to compress). "transparent": empty PNG with one red square. */
-  kind?: "photo" | "transparent";
+  /**
+   * "photo": gradients + noise (hard to compress). "transparent": empty PNG with one red square.
+   * "halves": a red left half and a blue right half, to tell where a crop came from.
+   */
+  kind?: "photo" | "transparent" | "halves";
 }
 
 /** Draws the image in the page, so no binary fixtures are committed. */
@@ -50,12 +53,17 @@ export async function makeImage(
             ctx.putImageData(img, x, y);
           }
         }
+      } else if (kind === "halves") {
+        ctx.fillStyle = "#d02020";
+        ctx.fillRect(0, 0, width / 2, height);
+        ctx.fillStyle = "#2040d0";
+        ctx.fillRect(width / 2, 0, width - width / 2, height);
       } else {
         ctx.fillStyle = "#e11d48";
         ctx.fillRect(width / 4, height / 4, width / 2, height / 2);
       }
       const blob = await canvas.convertToBlob(
-        kind === "photo"
+        kind !== "transparent"
           ? { type: "image/jpeg", quality: 0.9 }
           : { type: "image/png" },
       );
@@ -70,7 +78,7 @@ export async function makeImage(
   );
   return {
     name: o.name,
-    mimeType: kind === "photo" ? "image/jpeg" : "image/png",
+    mimeType: kind === "transparent" ? "image/png" : "image/jpeg",
     buffer: Buffer.from(base64, "base64"),
   };
 }

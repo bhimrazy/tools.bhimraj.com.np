@@ -6,7 +6,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./compress": "./src/compress.ts"
+    "./compress": "./src/compress.ts",
+    "./crop-frame": "./src/crop-frame.ts",
+    "./image-size": "./src/image-size.ts",
+    "./layout": "./src/layout.ts"
   },
   "scripts": {
     "typecheck": "bun check"

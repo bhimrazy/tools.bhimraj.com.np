@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { compressImage } from "./compress";
+import { compressImage, readPreview } from "./compress";
 
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
 const opts = { maxBytes: 1000 };
@@ -128,4 +128,30 @@ test("a readable, small size reaches the decoder", async () => {
   const small = new Uint8Array([...ascii("GIF89a"), 10, 0, 10, 0]);
   await compressImage(new Blob([small]), opts).catch(() => {});
   expect(decoded).toBe(1);
+});
+
+test("readPreview decodes a large image straight to 1600 px on its longest side", async () => {
+  const seen: ImageBitmapOptions[] = [];
+  globalThis.createImageBitmap = ((_: Blob, o: ImageBitmapOptions) => {
+    seen.push(o);
+    return Promise.reject(new Error("stub"));
+  }) as unknown as typeof createImageBitmap;
+  // GIF header: 4000 × 3000 px.
+  const big = new Uint8Array([...ascii("GIF89a"), 0xa0, 0x0f, 0xb8, 0x0b]);
+  const err = await readPreview(new Blob([big])).catch((e: unknown) => e);
+  expect(err).toMatchObject({ code: "decode_failed" });
+  expect(seen).toEqual([
+    { resizeWidth: 1600, resizeHeight: 1200, resizeQuality: "high" },
+  ]);
+});
+
+test("readPreview leaves a small image at its own size", async () => {
+  const seen: ImageBitmapOptions[] = [];
+  globalThis.createImageBitmap = ((_: Blob, o: ImageBitmapOptions) => {
+    seen.push(o);
+    return Promise.reject(new Error("stub"));
+  }) as unknown as typeof createImageBitmap;
+  const small = new Uint8Array([...ascii("GIF89a"), 0x20, 0x03, 0x58, 0x02]);
+  await readPreview(new Blob([small])).catch(() => {});
+  expect(seen).toEqual([{}]);
 });
