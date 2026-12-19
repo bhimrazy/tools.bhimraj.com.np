@@ -2,16 +2,19 @@
 export function Silhouette({
   width,
   height,
+  className = "size-10",
 }: {
   width: number;
   height: number;
+  /** Box size; 40px by default. */
+  className?: string;
 }) {
   const s = 34 / Math.max(width, height);
   const w = width * s;
   const h = height * s;
   return (
     <svg
-      className="sil size-10 shrink-0"
+      className={`sil shrink-0 ${className}`}
       viewBox="0 0 40 40"
       aria-hidden="true"
       focusable="false"

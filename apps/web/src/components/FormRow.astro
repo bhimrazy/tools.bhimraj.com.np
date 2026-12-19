@@ -1,44 +1,62 @@
 ---
-import { formPath, uploadPath, type Preset } from "@tools/presets";
+import { formPath, type Preset } from "@tools/presets";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import { Silhouette } from "./brand/Silhouette";
-import { StatusGlyph } from "./brand/StatusGlyph";
+import { getFormName } from "../lib/form-name";
 import { formatDate, formatSizeRule } from "../lib/format";
 
 interface Props {
-  preset: Preset;
+  /** One form's uploads, in registry order. */
+  uploads: Preset[];
 }
-const { preset } = Astro.props;
-const { width, height } = preset.rule;
-const kind = preset.kind.charAt(0).toUpperCase() + preset.kind.slice(1);
+const { uploads } = Astro.props;
+const f = uploads[0]!;
+const local = f.formLocalName;
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const checked = uploads.every((p) => p.verifiedAt) ? f.verifiedAt : null;
 ---
 
+<!-- One row per form: its name, then each upload's shape and size rule. -->
 <a
-  href={uploadPath(preset)}
-  data-form-path={formPath(preset)}
-  class="group grid min-h-16 grid-cols-[40px_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-0.5 border-t border-line px-1 py-2 text-ink no-underline transition-colors hover:bg-card md:grid-cols-[40px_minmax(0,1fr)_minmax(0,auto)_8.5rem_16px] md:gap-x-4"
+  href={formPath(f)}
+  data-form-path={formPath(f)}
+  class="group grid grid-cols-[minmax(0,1fr)_16px] items-center gap-x-3 rounded-xl border border-line bg-card px-4 py-3.5 text-ink no-underline transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-e1 md:px-5"
 >
-  <span class="row-span-3 self-start md:row-span-1 md:self-center"><Silhouette width={width ?? 1} height={height ?? width ?? 1} /></span>
-  <span class="min-w-0 text-[15px] leading-snug font-semibold"><span class="sr-only">{preset.formTitle}: </span>{kind}</span>
+  <span class="grid min-w-0 gap-1.5">
+    <span class="flex flex-wrap items-baseline gap-x-2">
+      <b class="text-base font-[650] tracking-[-0.01em] group-hover:underline">{getFormName(f)}</b>
+      {
+        local && (
+          <span lang={local.lang} class:list={["text-sm text-muted-foreground", local.lang === "bn" ? "beng" : "deva"]}>
+            {local.text}
+          </span>
+        )
+      }
+    </span>
+    <span class="grid gap-1">
+      {
+        uploads.map((p) => (
+          <span class="flex items-center gap-2 text-[13px] text-ink-2">
+            <Silhouette
+              width={p.rule.width ?? 1}
+              height={p.rule.height ?? p.rule.width ?? 1}
+              className="size-5"
+            />
+            <span class="min-w-0">
+              <span class="font-semibold text-ink">{capitalise(p.kind)}</span>{" "}
+              <span class="num" translate="no">
+                {formatSizeRule(p.rule)}
+              </span>
+            </span>
+          </span>
+        ))
+      }
+    </span>
+    {checked && <span class="text-[13px] font-semibold text-ink">Checked {formatDate(checked)}</span>}
+  </span>
   <ChevronRight
     aria-hidden="true"
-    className="row-span-3 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 md:order-last md:row-span-1"
+    className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
     strokeWidth={2}
   />
-  <span class="num col-start-2 text-[13px] text-muted-foreground md:col-start-auto md:text-sm md:whitespace-nowrap md:text-ink-2" translate="no">
-    {formatSizeRule(preset.rule)}
-  </span>
-  <span class="col-start-2 md:col-start-auto">
-    {
-      // A rule's source is plain text; the Fits glyph is kept for files.
-      preset.verifiedAt ? (
-        <span class="text-[13px] font-semibold text-ink">Checked {formatDate(preset.verifiedAt)}</span>
-      ) : (
-        <span class="st text-[12px] font-[550] text-muted-foreground md:text-[13px]">
-          <StatusGlyph status="unv" className="text-status-warn" />
-          Not checked
-        </span>
-      )
-    }
-  </span>
 </a>
