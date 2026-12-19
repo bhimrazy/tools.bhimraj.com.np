@@ -21,11 +21,12 @@ export const us: Preset[] = [
       background: "#ffffff",
     },
     source: {
-      url: "https://travel.state.gov/content/travel/en/us-visas/visa-information-resources/photos.html",
-      label: "U.S. Department of State - Photo Requirements",
+      url: "https://www.govinfo.gov/content/pkg/FR-2024-10-01/pdf/2024-22482.pdf",
+      label:
+        "Federal Register: Diversity Visa Instructions for DV-2026 (Public Notice 12558, 1 Oct 2024), Submitting a Digital Photograph",
     },
-    verifiedAt: null,
+    verifiedAt: "2026-12-19",
     notes:
-      "Not yet checked by us: the State Department page blocked our automated check again on 19 Dec 2026 (HTTP 403), so we could not read these figures on it. Open the source and confirm 600 × 600 px, JPEG, no more than 240 kB, and a plain white or off-white background before you submit.",
+      "The DV-2026 instructions say: a colour JPEG (.jpg) photo, square, exactly 600 × 600 pixels, no more than 240 kB, on a plain white or off-white background, taken within the last six months. Your head, from the bottom of the chin to the top of the head, must be 50% to 69% of the photo's height; we crop to the size but cannot check your head size, so frame it yourself. Your spouse and every unmarried child under 21 need their own photo to the same rules, unless they are already a U.S. citizen or permanent resident. Reusing a photo from a past year's entry makes you ineligible, and an older or edited photo can too. The DV-2027 instructions are not yet in the Federal Register (checked 19 Dec 2026), so check them when they are published.",
   },
 ];

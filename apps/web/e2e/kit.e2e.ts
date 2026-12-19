@@ -41,7 +41,7 @@ test("a kit with every upload ready downloads them all as one zip", async ({
 test("an unchecked size rule says so, with a glyph and a word", async ({
   page,
 }) => {
-  await page.goto("/forms/us/state-dept/dv-lottery-entry");
+  await page.goto("/forms/np/psc/lok-sewa-application");
   await expect(page.getByText("Not checked yet").first()).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Report a different rule" }).first(),
