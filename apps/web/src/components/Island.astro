@@ -21,3 +21,10 @@ const html = renderToString(toIslandTree(component as ComponentType<typeof props
 ---
 
 <div data-island={name} data-island-prefix={prefix} data-props={JSON.stringify(props)} set:html={html} />
+<p
+  data-island-status
+  aria-live="polite"
+  hidden
+  class="fixed inset-x-3 top-[calc(max(0px,env(safe-area-inset-top))+4.5rem)] z-30 mx-auto w-fit max-w-[28rem] rounded-xl border border-line bg-card px-4 py-2.5 text-sm text-ink shadow-e2"
+>
+</p>

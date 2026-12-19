@@ -14,14 +14,17 @@ const SKIPPED_ROOT = new Set([
 /**
  * The URL paths to precache, from file paths relative to `dist` (no leading slash), sorted.
  * Pages are stored under their clean URL (`forms.html` as `/forms`, `index.html` as `/`).
- * Fonts for scripts other than Latin stay out: a page that needs one fetches it once, and the
- * worker keeps it from then on, so a phone doesn't download faces it may never show.
+ * Only Onest's Latin font is installed. Other fonts stay out: a page that needs one fetches it
+ * once, and the worker keeps it from then on, so a phone doesn't download faces it may never show.
  */
 export function listPrecachePaths(files: readonly string[]): string[] {
   const paths: string[] = [];
   for (const file of files) {
     if (file.startsWith("_astro/")) {
-      if (file.endsWith(".woff2") && !/-latin-wght-normal\./.test(file))
+      if (
+        file.endsWith(".woff2") &&
+        !/^_astro\/onest-latin-wght-normal\./.test(file)
+      )
         continue;
       paths.push(`/${file}`);
     } else if (file.endsWith(".html")) {

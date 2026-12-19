@@ -1,3 +1,5 @@
+// Legacy copy of the theme script, kept only for pages cached by a service worker from before it
+// moved to a hashed /_astro/ file (src/scripts/theme.js). Remove after 2027-01-19.
 // Loaded blocking in <head> (the CSP allows no inline script): applies the saved theme before
 // first paint, then wires the footer's System / Light / Dark switch. "System" stores nothing.
 (function () {

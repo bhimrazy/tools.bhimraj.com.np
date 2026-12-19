@@ -21,7 +21,7 @@ Dark mode follows `prefers-color-scheme`; `<html data-theme="dark|light">` overr
 `dark:` variant follows the same rule, but components rarely need it: the tokens change instead.
 
 **Theme switch.** The footer band holds a System / Light / Dark radiogroup (lucide `monitor`, `sun`,
-`moon`; arrow keys move the choice; 44px targets on phones). `public/theme.js` is loaded blocking in
+`moon`; arrow keys move the choice; 44px targets on phones). `src/scripts/theme.js` is loaded blocking in
 `<head>` (an external file, since the CSP allows no inline script): it reads `localStorage.theme`,
 sets or removes `data-theme` before first paint, keeps both `theme-color` metas in step, follows
 `prefers-color-scheme` while System is chosen, then wires the control. "System" removes the key. The
@@ -241,7 +241,7 @@ Check your notice before you submit." Sentence case, no exclamation marks, no em
 - CSP `style-src 'self'`: no `style=""` in server HTML and no `<style>` elements. Islands run inside
   Base UI's `CSPProvider` with `disableStyleElements`. Controls that server-render a style
   attribute (`Select`, `Slider`) render only after hydration.
-- Content pages ship no JavaScript except `/theme.js` (about 1 KB gzip). Tool islands load their
+- Content pages ship no JavaScript except the theme script (about 2 KB gzip, a hashed `/_astro/` file). Tool islands load their
   code on first use and must work as server HTML until then (see `docs/adr/0005-react-islands.md`);
   a URL with a query (a size rule from search, a file from home) loads it at once.
 - 44px tap targets, visible focus, AA contrast, 360px width, light and dark. Nothing scrolls sideways at

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createImageWorker, ImageError, type CompressResult } from "./index";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
@@ -227,5 +227,107 @@ describe("preview abort", () => {
       { id: 2, file, options: opts },
     ]);
     image.dispose();
+  });
+});
+
+describe("idle worker", () => {
+  const ok = (msg: WorkerRequest): WorkerResponse | undefined =>
+    "cancel" in msg ? undefined : { id: msg.id, ok: true, result };
+
+  // A page: window events (pagehide) and a document with a visibility state.
+  const g = globalThis as Record<string, unknown>;
+  const saved = {
+    add: g["addEventListener"],
+    remove: g["removeEventListener"],
+    document: g["document"],
+  };
+  let win: EventTarget;
+  let doc: EventTarget & { visibilityState: string };
+  beforeEach(() => {
+    win = new EventTarget();
+    doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    g["addEventListener"] = win.addEventListener.bind(win);
+    g["removeEventListener"] = win.removeEventListener.bind(win);
+    g["document"] = doc;
+  });
+  afterEach(() => {
+    g["addEventListener"] = saved.add;
+    g["removeEventListener"] = saved.remove;
+    g["document"] = saved.document;
+  });
+
+  test("the worker is terminated shortly after the last job, not before", async () => {
+    const { image, workers } = fakeImageWorker(ok, { idleMs: 30 });
+    await image.compress(file, opts);
+    await settle(10);
+    expect(workers[0]!.terminated).toBe(false);
+    await settle(50);
+    expect(workers[0]!.terminated).toBe(true);
+    await image.compress(file, opts);
+    expect(workers).toHaveLength(2);
+    image.dispose();
+  });
+
+  test("a job before the timer fires keeps the same worker (never two at once)", async () => {
+    const { image, workers } = fakeImageWorker(ok, { idleMs: 30 });
+    await image.compress(file, opts);
+    await settle(15);
+    await image.compress(file, opts);
+    await settle(15);
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.terminated).toBe(false);
+    image.dispose();
+  });
+
+  test("pagehide terminates an idle worker at once", async () => {
+    const { image, workers } = fakeImageWorker(ok, { idleMs: 60_000 });
+    await image.compress(file, opts);
+    win.dispatchEvent(new Event("pagehide"));
+    expect(workers[0]!.terminated).toBe(true);
+    image.dispose();
+  });
+
+  test("hiding the tab terminates an idle worker; showing it does not", async () => {
+    const { image, workers } = fakeImageWorker(ok, { idleMs: 60_000 });
+    await image.compress(file, opts);
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(workers[0]!.terminated).toBe(false);
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(workers[0]!.terminated).toBe(true);
+    image.dispose();
+  });
+
+  test("a running job is left alone, and the worker goes when it finishes in a hidden tab", async () => {
+    let answer: (() => void) | undefined;
+    const { image, workers } = fakeImageWorker((msg) => {
+      if ("cancel" in msg) return undefined;
+      answer = () =>
+        workers[0]!.onmessage?.({
+          data: { id: msg.id, ok: true, result },
+        } as MessageEvent);
+      return undefined;
+    });
+    const job = image.compress(file, opts);
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("pagehide"));
+    expect(workers[0]!.terminated).toBe(false);
+    answer!();
+    expect(await job).toBe(result);
+    expect(workers[0]!.terminated).toBe(true);
+    image.dispose();
+  });
+
+  test("dispose removes the page listeners", async () => {
+    let added = 0;
+    let removed = 0;
+    g["addEventListener"] = () => added++;
+    g["removeEventListener"] = () => removed++;
+    const { image } = fakeImageWorker(ok);
+    await image.compress(file, opts);
+    image.dispose();
+    expect(added).toBe(1);
+    expect(removed).toBe(1);
   });
 });

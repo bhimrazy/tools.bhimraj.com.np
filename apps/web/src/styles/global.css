@@ -3,6 +3,33 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/onest/wght.css";
 
+/* The script subsets of Noto Sans Devanagari and Bengali, declared here instead of through the
+   packages' own CSS: that also declares a Latin subset, and a browser asks for it for any Latin
+   character it draws before Onest has loaded. Font files are used as shipped. */
+@font-face {
+  font-family: "Noto Sans Devanagari Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../node_modules/@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC,
+    U+A830-A839, U+A8E0-A8FF, U+11B00-11B09;
+}
+@font-face {
+  font-family: "Noto Sans Bengali Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../node_modules/@fontsource-variable/noto-sans-bengali/files/noto-sans-bengali-bengali-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8,
+    U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC,
+    U+A8F1;
+}
+
 /* `dark:` follows the OS unless <html data-theme> overrides it. */
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
@@ -89,10 +116,12 @@
 
   --font-sans:
     "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Onest first: its unicode-range covers Latin, spaces and digits, so a script's file is fetched
+     only when its own characters are on the page (Noto's Latin subset would be fetched otherwise). */
   --font-deva:
-    "Noto Sans Devanagari Variable", "Onest Variable", system-ui, sans-serif;
+    "Onest Variable", "Noto Sans Devanagari Variable", system-ui, sans-serif;
   --font-beng:
-    "Noto Sans Bengali Variable", "Onest Variable", system-ui, sans-serif;
+    "Onest Variable", "Noto Sans Bengali Variable", system-ui, sans-serif;
   --font-heading: var(--font-sans);
 
   /* radius-1 xs · radius-2 sm · radius-3 lg (buttons, fields) · radius-4 xl (cards) · pill full */
