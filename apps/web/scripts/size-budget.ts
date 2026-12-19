@@ -53,7 +53,7 @@ export function listStaticImports(code: string): string[] {
 /** Every other file a script names: dynamic imports, Vite's preload list, a worker URL. */
 export function listLaterFiles(code: string): string[] {
   const named = [
-    ...code.matchAll(/["'](?:\.\/|_astro\/)([\w.\-]+\.js)["']/g),
+    ...code.matchAll(/["'](?:\.\/|_astro\/)([\w.-]+\.js)["']/g),
   ].map((m) => `_astro/${m[1]}`);
   const now = new Set(listStaticImports(code));
   return named.filter((f) => !now.has(f));
