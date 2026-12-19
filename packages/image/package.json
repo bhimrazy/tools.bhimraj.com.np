@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./compress": "./src/compress.ts",
     "./crop-frame": "./src/crop-frame.ts",
+    "./frame-stats": "./src/frame-stats.ts",
+    "./guide": "./src/guide.ts",
     "./image-size": "./src/image-size.ts",
     "./layout": "./src/layout.ts"
   },
