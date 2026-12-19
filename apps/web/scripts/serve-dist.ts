@@ -24,15 +24,19 @@ const SUPPORTED = new Set([
   "headers",
 ]);
 
-/** Turns a `source` made of literal segments and `(.*)` groups into a full-path RegExp. */
+/**
+ * Turns a `source` made of literal segments, `(.*)` groups and `((?!prefix).*)` groups ("anything not
+ * starting with a literal prefix") into a full-path RegExp.
+ */
 export function toSourcePattern(source: string): RegExp {
-  const parts = source.split("(.*)");
-  for (const p of parts) {
-    if (/[:()*?+{}]/.test(p))
+  const tokens = source.split(/(\(\(\?![\w/-]+\)\.\*\)|\(\.\*\))/);
+  const out = tokens.map((t, i) => {
+    if (i % 2) return t === "(.*)" ? ".*" : `(?!${t.slice(4, -4)}).*`;
+    if (/[:()*?+{}]/.test(t))
       throw new Error(`serve-dist: unsupported source syntax in "${source}"`);
-  }
-  const escaped = parts.map((p) => p.replace(/[.\\^$|[\]]/g, "\\$&"));
-  return new RegExp(`^${escaped.join(".*")}$`);
+    return t.replace(/[.\\^$|[\]]/g, "\\$&");
+  });
+  return new RegExp(`^${out.join("")}$`);
 }
 
 export function createHandler(dist: string, config: VercelConfig) {
