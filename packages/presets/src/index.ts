@@ -83,6 +83,9 @@ export function groupByCountry(
 export const formPath = (p: Preset): string =>
   `/forms/${p.country.toLowerCase()}/${p.org}/${p.form}`;
 
+/** The page listing every form. */
+export const formsIndexPath = "/forms";
+
 /** One upload's section on its form page. */
 export const uploadPath = (p: Preset): string => `${formPath(p)}#${p.upload}`;
 

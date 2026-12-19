@@ -1,5 +1,5 @@
 ---
-import { formPath, groupByForm } from "@tools/presets";
+import { formPath, formsIndexPath, groupByForm } from "@tools/presets";
 import { absoluteUrl, NEW_ISSUE_URL, REPO_URL } from "@tools/site";
 import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
@@ -34,7 +34,7 @@ const canonical = absoluteUrl(path);
 const ogImage = absoluteUrl("/og.png");
 const fullTitle = path === "/" ? title : `${title} · Tools by Bhimraj`;
 const nav = [
-  { id: "forms", href: "/#forms", label: "Forms", rest: "" },
+  { id: "forms", href: formsIndexPath, label: "Forms", rest: "" },
   // Phones show "Compress" to fit the bar; " to KB" stays in the accessible name.
   { id: "image", href: "/compress-image", label: "Compress", rest: "\u00a0to KB" },
 ] as const;
@@ -120,7 +120,7 @@ const nav = [
               </a>
             ))
           }
-          <a href="/#forms" class={footLink}>All forms</a>
+          <a href={formsIndexPath} class={footLink}>All forms</a>
         </div>
         <div>
           <h2 class="mb-1.5 text-[13px] font-[650]">Tools</h2>
