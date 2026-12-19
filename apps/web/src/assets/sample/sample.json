@@ -1,0 +1,17 @@
+{
+  "presetId": "np-psc-lok-sewa-application-photo",
+  "original": {
+    "bytes": 3574193,
+    "width": 4000,
+    "height": 3000
+  },
+  "preview": {
+    "width": 900,
+    "height": 1050
+  },
+  "ours": {
+    "bytes": 29368,
+    "width": 300,
+    "height": 350
+  }
+}

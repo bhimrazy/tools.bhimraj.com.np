@@ -29,11 +29,11 @@ test("a chosen theme is applied before first paint on the next load", async ({
   ).toBe("dark");
   await expect(
     page.locator('meta[name="theme-color"]').first(),
-  ).toHaveAttribute("content", "#171717");
+  ).toHaveAttribute("content", "#17140f");
   const bg = await page.evaluate(
     () => getComputedStyle(document.body).backgroundColor,
   );
-  expect(bg).toBe("rgb(10, 10, 10)");
+  expect(bg).toBe("rgb(23, 20, 15)");
 
   // Arrow keys move the choice within the group; System forgets it.
   await group.getByRole("radio", { name: "Dark" }).focus();
@@ -51,12 +51,12 @@ test("System follows the device setting as it changes", async ({ page }) => {
   await page.goto("/compress-image");
   const bg = () =>
     page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(await bg()).toBe("rgb(245, 245, 245)");
+  expect(await bg()).toBe("rgb(255, 255, 255)");
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await bg()).toBe("rgb(10, 10, 10)");
+  expect(await bg()).toBe("rgb(23, 20, 15)");
   await expect(
     page.locator('meta[name="theme-color"]').first(),
-  ).toHaveAttribute("content", "#171717");
+  ).toHaveAttribute("content", "#17140f");
 });
 
 test("without JavaScript the switch stays hidden and the system theme applies", async ({
@@ -71,6 +71,6 @@ test("without JavaScript the switch stays hidden and the system theme applies", 
   await expect(page.getByRole("radiogroup", { name: "Theme" })).toBeHidden();
   expect(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-  ).toBe("rgb(10, 10, 10)");
+  ).toBe("rgb(23, 20, 15)");
   await context.close();
 });

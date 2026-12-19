@@ -1,0 +1,98 @@
+---
+import { formPath, type Preset } from "@tools/presets";
+import ArrowRight from "lucide-react/icons/arrow-right";
+import BadgeCheck from "lucide-react/icons/badge-check";
+import { Silhouette } from "./brand/Silhouette";
+import { StatusGlyph } from "./brand/StatusGlyph";
+import { getFormName } from "../lib/form-name";
+import { countryName, formatDate, formatSizeRule } from "../lib/format";
+
+interface Props {
+  /** One form's uploads, in registry order. */
+  uploads: Preset[];
+}
+const { uploads } = Astro.props;
+const f = uploads[0]!;
+const local = f.formLocalName;
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// "Checked" only when every upload's rule is.
+const checked = uploads.every((p) => p.verifiedAt) ? f.verifiedAt : null;
+// One tint per country, so a form keeps its colour; a new country gets the tool tint until it has one.
+const TINT: Record<string, { bg: string; ink: string }> = {
+  NP: { bg: "bg-tint-np", ink: "text-tint-np-ink" },
+  US: { bg: "bg-tint-us", ink: "text-tint-us-ink" },
+  BD: { bg: "bg-tint-bd", ink: "text-tint-bd-ink" },
+};
+const tint = TINT[f.country] ?? { bg: "bg-tool", ink: "text-ink-2" };
+---
+
+<!-- The whole card is the link (the name's ::after covers it); the arrow only shows it. -->
+<article
+  data-country={f.country}
+  class:list={[
+    "relative flex flex-col gap-4 rounded-3xl p-5 text-ink has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus md:p-6",
+    tint.bg,
+  ]}
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <span class:list={["text-[13px] font-[650]", tint.ink]}>{countryName(f.country)}</span>
+    {
+      checked ? (
+        <span class="inline-flex min-h-8 items-center gap-1.5 rounded-full border-2 border-ink bg-surface px-2.5 text-[13px] font-semibold">
+          <BadgeCheck aria-hidden="true" className="size-4" strokeWidth={2.25} />
+          Checked {formatDate(checked)}
+        </span>
+      ) : (
+        <span class="inline-flex min-h-8 items-center gap-1.5 rounded-full border-2 border-dashed border-ink bg-surface px-2.5 text-[13px] font-semibold">
+          <StatusGlyph status="unv" className="size-4 text-status-warn" />
+          Not checked yet
+        </span>
+      )
+    }
+  </div>
+  <div>
+    <h3 class="text-[1.75rem] leading-[1.05] font-[800] tracking-[-0.035em] md:text-[2rem]">
+      <a
+        href={formPath(f)}
+        data-form-path={formPath(f)}
+        class="text-ink no-underline outline-none after:absolute after:inset-0 after:rounded-3xl"
+      >
+        {getFormName(f)}
+      </a>
+    </h3>
+    <p class:list={["mt-1.5 text-[15px]", tint.ink]}>
+      {
+        local && (
+          <>
+            <span lang={local.lang} class={local.lang === "bn" ? "beng" : "deva"}>
+              {local.text}
+            </span>
+            {" · "}
+          </>
+        )
+      }
+      {f.formTitle}
+    </p>
+  </div>
+  <ul class="grid gap-2">
+    {
+      uploads.map((p) => (
+        <li class="grid gap-1 rounded-xl bg-surface px-3.5 py-3 text-sm">
+          <span class="flex items-center gap-2 font-[650]">
+            <Silhouette width={p.rule.width ?? 1} height={p.rule.height ?? p.rule.width ?? 1} className="size-5" />
+            {capitalise(p.kind)}
+          </span>
+          <span class="num text-ink-2" translate="no">
+            {formatSizeRule(p.rule)}
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  <span
+    aria-hidden="true"
+    class="mt-auto grid size-11 place-items-center self-end rounded-full border-2 border-ink transition-colors [article:hover_&]:bg-ink [article:hover_&]:text-paper"
+  >
+    <ArrowRight className="size-5" strokeWidth={2.25} />
+  </span>
+</article>

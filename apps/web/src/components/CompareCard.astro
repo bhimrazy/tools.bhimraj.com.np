@@ -1,0 +1,94 @@
+---
+// The home page's sample: one real pair made by scripts/make-sample.ts. The left side is the
+// original's own pixels for the region the saved file shows (never softened), the right side is
+// the saved file itself, so the figures and the picture are both true. Drag or use the arrow keys;
+// src/scripts/compare-card.ts moves the line. Without JavaScript it rests at the middle.
+import ChevronsLeftRight from "lucide-react/icons/chevrons-left-right";
+import { presets, maxBytesToKb, minBytesToKb } from "@tools/presets";
+import original from "../assets/sample/original.jpg";
+import ours from "../assets/sample/ours.jpg";
+import sample from "../assets/sample/sample.json";
+import { getUploadName } from "../lib/form-name";
+import { formatFileSize } from "../lib/units";
+
+const preset = presets.find((p) => p.id === sample.presetId)!;
+const { rule } = preset;
+const limit = rule.minBytes
+  ? `${minBytesToKb(rule.minBytes)}–${maxBytesToKb(rule.maxBytes)} KB`
+  : `under ${maxBytesToKb(rule.maxBytes)} KB`;
+const from = formatFileSize(sample.original.bytes);
+const to = formatFileSize(sample.ours.bytes);
+const tag = "absolute top-2.5 z-[1] grid rounded-xl px-2.5 py-1.5 text-[13px] leading-tight font-[650] transition-opacity data-[hide]:opacity-0 md:top-3.5 md:px-3 md:py-2 md:text-sm";
+---
+
+<figure class="rounded-3xl bg-hero p-3.5 pb-5 text-on-hero md:p-6">
+  <div
+    data-compare-stage
+    class="relative aspect-[300/350] cursor-ew-resize touch-pan-y overflow-hidden rounded-2xl bg-surface select-none has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 has-[input:focus-visible]:outline-on-hero"
+  >
+    <img
+      src={original.src}
+      width={original.width}
+      height={original.height}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      class="absolute inset-0 size-full"
+    />
+    <img
+      data-ours
+      src={ours.src}
+      width={ours.width}
+      height={ours.height}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      class="absolute inset-0 size-full [clip-path:inset(0_0_0_50%)]"
+    />
+    <span data-tag="original" class:list={[tag, "left-2.5 bg-surface text-ink md:left-3.5"]}>
+      Original <span class="num font-medium text-ink-2">{from}</span>
+    </span>
+    <span data-tag="ours" class:list={[tag, "right-2.5 bg-band text-right text-on-band md:right-3.5"]}>
+      Ours <span class="num font-medium text-on-band-muted">{to}</span>
+    </span>
+    <div
+      data-divider
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 left-1/2 w-1 -translate-x-1/2 bg-on-image shadow-[0_0_0_1px_var(--color-image-scrim)]"
+    >
+      <span
+        class="absolute top-1/2 left-1/2 grid size-12 -translate-1/2 place-items-center rounded-full border-2 border-ink bg-surface text-ink shadow-e1"
+      >
+        <ChevronsLeftRight className="size-5" strokeWidth={2.25} />
+      </span>
+    </div>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      value="50"
+      aria-label="Compare original and ours"
+      aria-valuetext="Showing 50% original"
+      class="pointer-events-none absolute inset-0 size-full opacity-0"
+    />
+  </div>
+  <figcaption class="px-1 pt-4 md:pt-5">
+    <p class="num text-[1.875rem] leading-tight font-[800] tracking-[-0.04em] min-[400px]:text-[2.25rem] md:text-[2.75rem]">
+      <span class="whitespace-nowrap">{from}</span>{" "}<span aria-hidden="true" class="font-medium"
+        >→</span
+      ><span class="sr-only">to</span>{" "}<span class="whitespace-nowrap">{to}</span>
+    </p>
+    <p class="mt-2.5 max-w-[46ch] text-sm leading-normal font-medium">
+      A sample made on this site for the {getUploadName(preset)} rule (<span class="num"
+        >{rule.width} × {rule.height} px, {limit}</span
+      >). Both sides show the same part of a <span class="num"
+        >{sample.original.width} × {sample.original.height} px</span
+      > original. Drag the line to compare.
+    </p>
+  </figcaption>
+</figure>
+
+<script>
+  import "../scripts/compare-card";
+</script>

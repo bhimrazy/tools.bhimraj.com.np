@@ -1,32 +1,55 @@
-// Loaded blocking in <head> (the CSP allows no inline script): applies the saved theme before
-// first paint, then wires the footer's System / Light / Dark switch. "System" stores nothing.
+// Loaded blocking in <head> (the CSP allows no inline script): applies the saved theme and colour
+// palette before first paint, then wires the footer's System / Light / Dark switch and its palette
+// picker. The defaults ("System", marigold) store nothing.
 (function () {
-  var KEY = "theme";
   var root = document.documentElement;
   var dark = matchMedia("(prefers-color-scheme: dark)");
-  function read() {
+  var THEMES = ["system", "light", "dark"];
+  var PALETTES = ["marigold", "pistachio", "sun-and-ink"];
+  function read(key, allowed) {
     try {
-      var v = localStorage.getItem(KEY);
-      return v === "light" || v === "dark" ? v : "system";
+      var v = localStorage.getItem(key);
+      return allowed.indexOf(v) > 0 ? v : allowed[0];
     } catch {
-      return "system";
+      return allowed[0];
     }
   }
-  function apply(v) {
-    if (v === "system") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", v);
-    var isDark = v === "dark" || (v === "system" && dark.matches);
+  function save(key, v, allowed) {
+    try {
+      if (v === allowed[0]) localStorage.removeItem(key);
+      else localStorage.setItem(key, v);
+    } catch {
+      /* storage blocked: keep the in-memory choice */
+    }
+  }
+  // The browser bar takes the page colour. It is read from the stylesheet, so colours stay in
+  // global.css; before the stylesheet has loaded, the meta tags' own values stand.
+  function syncBar() {
+    var paper = getComputedStyle(root).getPropertyValue("--color-paper").trim();
+    if (!paper) return;
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++)
-      metas[i].setAttribute("content", isDark ? "#171717" : "#ffffff");
+      metas[i].setAttribute("content", paper);
   }
-  apply(read());
+  function applyTheme(v) {
+    if (v === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", v);
+    syncBar();
+  }
+  function applyPalette(v) {
+    root.setAttribute("data-palette", v);
+    syncBar();
+  }
+  applyTheme(read("theme", THEMES));
+  applyPalette(read("palette", PALETTES));
   dark.addEventListener("change", function () {
-    if (read() === "system") apply("system");
+    if (read("theme", THEMES) === "system") applyTheme("system");
   });
+  addEventListener("load", syncBar);
 
-  document.addEventListener("DOMContentLoaded", function () {
-    var group = document.querySelector("[data-theme-switch]");
+  /** A radiogroup of buttons: one Tab stop, arrow keys and Home/End choose at once. */
+  function wire(selector, key, allowed, apply) {
+    var group = document.querySelector(selector);
     if (!group) return;
     var radios = Array.prototype.slice.call(
       group.querySelectorAll('[role="radio"]'),
@@ -39,12 +62,7 @@
       });
     }
     function choose(v, focus) {
-      try {
-        if (v === "system") localStorage.removeItem(KEY);
-        else localStorage.setItem(KEY, v);
-      } catch {
-        /* storage blocked: keep the in-memory choice */
-      }
+      save(key, v, allowed);
       apply(v);
       show(v);
       if (focus)
@@ -77,12 +95,17 @@
       choose(radios[next].getAttribute("data-value"), true);
     });
     addEventListener("storage", function (e) {
-      if (e.key === KEY) {
-        apply(read());
-        show(read());
+      if (e.key === key) {
+        apply(read(key, allowed));
+        show(read(key, allowed));
       }
     });
-    show(read());
+    show(read(key, allowed));
     group.hidden = false;
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    wire("[data-theme-switch]", "theme", THEMES, applyTheme);
+    wire("[data-palette-switch]", "palette", PALETTES, applyPalette);
   });
 })();

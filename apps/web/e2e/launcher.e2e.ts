@@ -4,9 +4,70 @@ import { downloadResult, watchPage } from "./page";
 
 test("forms are listed Nepal, United States, Bangladesh", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.locator("#forms").getByRole("heading", { level: 3 }),
-  ).toHaveText([/^Nepal/, /^United States/, /^Bangladesh/]);
+  const cards = page.locator("#forms article");
+  await expect(cards).toHaveCount(3);
+  await expect(cards).toContainText([
+    /^Nepal.*Lok Sewa/,
+    /^United States.*DV Lottery/,
+    /^Bangladesh.*Teletalk/,
+  ]);
+  // The badge comes from the preset's verified date, never from the page.
+  for (const card of await cards.all())
+    await expect(card).toContainText(
+      /Checked \d{1,2} \w{3} \d{4}|Not checked yet/,
+    );
+  // The whole card opens the form page.
+  await cards.first().click({ position: { x: 20, y: 20 } });
+  await expect(page).toHaveURL(/\/forms\/np\/psc\/lok-sewa-application$/);
+});
+
+test("the sample compare is a named slider that says how much of the original shows", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const figure = page.locator("figure", {
+    hasText: "A sample made on this site",
+  });
+  const slider = figure.getByRole("slider", {
+    name: "Compare original and ours",
+  });
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "Showing 50% original",
+  );
+  await expect(figure).toContainText(/Original\s*[\d.]+ MB/);
+  await expect(figure).toContainText(/Ours\s*[\d.]+ KB/);
+  // The figures and arrow read as "3.6 MB to 29.4 KB", not as a symbol.
+  await expect(figure.locator("figcaption p").first()).toHaveText(
+    /^[\d.]+ MB → ?to [\d.]+ KB$/,
+  );
+
+  await slider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "Showing 51% original",
+  );
+  await page.keyboard.press("End");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    "Showing 100% original",
+  );
+  // Fully one side: the other side's label steps aside.
+  await expect(figure.locator('[data-tag="ours"]')).toHaveAttribute(
+    "data-hide",
+    "",
+  );
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Showing 0% original");
+  await expect(figure.locator('[data-tag="original"]')).toHaveAttribute(
+    "data-hide",
+    "",
+  );
+  await expect(figure.locator('[data-tag="ours"]')).not.toHaveAttribute(
+    "data-hide",
+    "",
+  );
 });
 
 test("search finds forms by their Nepali and Bengali names", async ({

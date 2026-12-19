@@ -1,6 +1,7 @@
 ---
 // Devanagari and Bengali faces: the browser fetches a file only when its script appears (unicode-range).
 import {
+  formsIndexPath,
   groupByCountry,
   groupByForm,
   maxBytesToKb,
@@ -8,12 +9,15 @@ import {
   presets,
   uploadPath,
 } from "@tools/presets";
-import ChevronRight from "lucide-react/icons/chevron-right";
+import ArrowRight from "lucide-react/icons/arrow-right";
 import FileText from "lucide-react/icons/file-text";
-import Ruler from "lucide-react/icons/ruler";
-import Shrink from "lucide-react/icons/shrink";
+import Gift from "lucide-react/icons/gift";
+import ShieldCheck from "lucide-react/icons/shield-check";
+import UserRoundX from "lucide-react/icons/user-round-x";
+import WifiOff from "lucide-react/icons/wifi-off";
 import { cn } from "cn";
-import FormRow from "../components/FormRow.astro";
+import CompareCard from "../components/CompareCard.astro";
+import FormCard from "../components/FormCard.astro";
 import type { DropRoute } from "../components/Launcher";
 import LauncherIsland from "../components/LauncherIsland.astro";
 import { buttonVariants } from "../components/ui/button";
@@ -24,10 +28,9 @@ import type { SearchEntry } from "../lib/search";
 
 const groups = [...groupByCountry()];
 const scriptOf = (lang: string) => (lang === "bn" ? "beng" : "deva") as "deva" | "beng";
-// "Checked" is shown only when true; the unchecked state is said once, above the form list.
+// "Checked" is shown only when true.
 const checkedText = (verifiedAt: string | null) => (verifiedAt ? ` · Checked ${formatDate(verifiedAt)}` : "");
 const allChecked = presets.every((p) => p.verifiedAt);
-const noneChecked = presets.every((p) => !p.verifiedAt);
 
 // Search reads real presets only: names in English and in the form's own script, country, kind.
 const entries: SearchEntry[] = [
@@ -112,6 +115,16 @@ const tries = [
   dv && { label: getFormName(dv), query: "dv lottery" },
   { label: "Under 100 KB", query: "under 100 kb" },
 ].filter((t) => t !== undefined);
+// Facts a visitor can check. Offline: the service worker saves the site on the first visit.
+const facts = [
+  { text: "Free", Icon: Gift, tile: "bg-tint-np text-tint-np-ink" },
+  { text: "No account", Icon: UserRoundX, tile: "bg-tint-us text-tint-us-ink" },
+  { text: "Nothing is uploaded", Icon: ShieldCheck, tile: "bg-tint-bd text-tint-bd-ink" },
+  { text: "Works offline once saved", Icon: WifiOff, tile: "bg-tool text-ink" },
+] as const;
+const limits = [20, 50, 100];
+const field =
+  "h-12 w-full min-w-0 rounded-lg border border-line-strong bg-card px-3 text-base text-ink num focus-visible:border-ink";
 ---
 
 <Base
@@ -120,110 +133,127 @@ const tries = [
   path="/"
   search={false}
 >
-  <div class="md:pt-4">
-    <LauncherIsland entries={entries} routes={routes} tries={tries} unchecked={!allChecked} />
-  </div>
-
-  <section id="recent" aria-labelledby="recent-h" class="mt-10 md:mt-12" hidden>
-    <div class="flex items-baseline justify-between gap-3">
-      <h2 id="recent-h" class="t-h2">Your recent forms</h2>
-      <button type="button" class={cn(buttonVariants({ variant: "link" }), "min-h-11 cursor-pointer")}>Clear list</button>
+  <!-- Phones: the tool, then forms and tools, then the sample (placement review: the sample must not
+       push the forms down). From 1024px the sample sits beside the tool and the facts under both. -->
+  <div class="flex flex-col gap-12 md:pt-2 lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-center lg:gap-x-14 lg:gap-y-16">
+    <div class="min-w-0">
+      <LauncherIsland entries={entries} routes={routes} tries={tries} unchecked={!allChecked} />
     </div>
-    <p class="text-[13px] text-muted-foreground">Form names and dates only, saved on this device. No files. Works offline once it has saved itself to this device.</p>
-    <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"></ul>
-    <template id="recent-item">
-      <li>
-        <a
-          class="grid min-h-16 grid-cols-[24px_minmax(0,1fr)] items-center gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 text-ink no-underline transition-colors hover:border-line-strong"
-        >
-          <FileText aria-hidden="true" className="size-5 text-ink-2" strokeWidth={1.75} />
-          <span class="grid min-w-0">
-            <b data-title class="truncate text-sm font-semibold"></b>
-            <small data-when class="text-[13px] text-muted-foreground"></small>
-          </span>
-        </a>
-      </li>
-    </template>
-  </section>
 
-  <div class="mt-10 grid gap-y-10 md:mt-14 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-12">
-    <section id="forms" aria-labelledby="forms-h" class="scroll-mt-20">
-      <h2 id="forms-h" class="t-h2">Forms</h2>
-      <p class="mt-1 max-w-[60ch] text-[13px] text-muted-foreground">
-        {
-          allChecked
-            ? "Each form shows its official source and the date we checked it."
-            : noneChecked
-              ? "We haven't checked these size rules against official notices yet. Each form shows where its rule came from."
-              : "Not every size rule here is checked against an official notice yet. Each form shows where its rule came from, and the date if we checked it."
-        }
+    <div class="max-lg:order-5 lg:self-start">
+      <CompareCard />
+    </div>
+
+    <ul aria-label="About this site" class="grid grid-cols-2 border-y border-line max-lg:order-6 lg:col-span-2 lg:grid-cols-4">
+      {
+        facts.map(({ text, Icon, tile }) => (
+          <li class="flex items-center gap-3 py-4 pr-2 md:gap-4 md:py-6 lg:px-5">
+            <span class:list={["grid size-11 shrink-0 place-items-center rounded-xl", tile]}>
+              <Icon aria-hidden="true" className="size-[22px]" strokeWidth={2} />
+            </span>
+            <span class="text-[15px] leading-snug font-[620] md:text-[17px]">{text}</span>
+          </li>
+        ))
+      }
+    </ul>
+
+    <section id="recent" aria-labelledby="recent-h" class="lg:col-span-2" hidden>
+      <div class="flex items-baseline justify-between gap-3">
+        <h2 id="recent-h" class="t-h2">Your recent forms</h2>
+        <button type="button" class={cn(buttonVariants({ variant: "link" }), "min-h-11 cursor-pointer")}>Clear list</button>
+      </div>
+      <p class="text-[13px] text-muted-foreground">Form names and dates only, saved on this device. No files. Works offline once it has saved itself to this device.</p>
+      <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"></ul>
+      <template id="recent-item">
+        <li>
+          <a
+            class="grid min-h-16 grid-cols-[24px_minmax(0,1fr)] items-center gap-3 rounded-2xl border border-line bg-card px-3.5 py-2.5 text-ink no-underline transition-colors hover:border-line-strong"
+          >
+            <FileText aria-hidden="true" className="size-5 text-ink-2" strokeWidth={1.75} />
+            <span class="grid min-w-0">
+              <b data-title class="truncate text-sm font-semibold"></b>
+              <small data-when class="text-[13px] text-muted-foreground"></small>
+            </span>
+          </a>
+        </li>
+      </template>
+    </section>
+
+    <section id="forms" aria-labelledby="forms-h" class="scroll-mt-20 lg:col-span-2">
+      <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <h2 id="forms-h" class="text-[2rem] leading-[1.05] font-[800] tracking-[-0.04em] md:text-[2.75rem]">Pick your form</h2>
+        <a href={formsIndexPath} class="inline-flex min-h-11 items-center text-[15px] font-semibold md:text-base">See all forms</a>
+      </div>
+      <p class="mt-2 max-w-[60ch] text-[15px] text-ink-2">
+        Each form shows its size rules and where they come from. “Checked” with a date means we compared them with
+        the official notice.
       </p>
-      <div class="mt-5 grid gap-5">
-        {
-          groups.map(([country, list]) => {
-            const native = getNativeCountry(country);
-            return (
-              <section aria-labelledby={`c-${country}`} class="grid gap-2">
-                <h3 id={`c-${country}`} class="flex items-baseline gap-2 text-[15px] font-[650]">
-                  {countryName(country)}
-                  {native && (
-                    <span
-                      class:list={["text-sm font-normal text-muted-foreground", native.script]}
-                      lang={native.lang}
-                    >
-                      {native.name}
-                    </span>
-                  )}
-                </h3>
-                {[...groupByForm(list).values()].map((uploads) => (
-                  <FormRow uploads={uploads} />
-                ))}
-              </section>
-            );
-          })
-        }
+      <div class="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+        {groups.flatMap(([, list]) => [...groupByForm(list).values()].map((uploads) => <FormCard uploads={uploads} />))}
       </div>
     </section>
 
-    <aside class="grid content-start gap-3" aria-labelledby="tools-h">
-      <h2 id="tools-h" class="t-h2">Tools</h2>
-      <p class="-mt-2 text-[13px] text-muted-foreground">For a form that isn't listed here.</p>
-      <ul class="grid gap-2">
-        <li>
-          <a
-            href="/compress-image"
-            class="group grid min-h-16 grid-cols-[24px_minmax(0,1fr)_16px] items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-ink no-underline transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-e1"
-          >
-            <Shrink aria-hidden="true" className="size-5 text-ink-2" strokeWidth={1.75} />
-            <span class="grid">
-              <b class="text-[15px] font-semibold">Compress to KB</b>
-              <span class="text-[13px] text-muted-foreground">20, 50, 100 KB or any size limit</span>
-            </span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-              strokeWidth={2}
-            />
-          </a>
-        </li>
-        <li>
-          <a
-            href="/compress-image#custom"
-            class="group grid min-h-16 grid-cols-[24px_minmax(0,1fr)_16px] items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-ink no-underline transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-e1"
-          >
-            <Ruler aria-hidden="true" className="size-5 text-ink-2" strokeWidth={1.75} />
-            <span class="grid">
-              <b class="text-[15px] font-semibold">Enter your own size rule</b>
-              <span class="text-[13px] text-muted-foreground">The KB limit, width and height from your notice</span>
-            </span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-              strokeWidth={2}
-            />
-          </a>
-        </li>
-      </ul>
-    </aside>
+    <section aria-labelledby="tools-h" class="lg:col-span-2">
+      <h2 id="tools-h" class="sr-only">Tools</h2>
+      <div class="grid gap-4 lg:grid-cols-2 lg:gap-5">
+        <div class="flex flex-col gap-4 rounded-3xl bg-tool p-5 md:p-7">
+          <div>
+            <h3 class="text-[1.5rem] leading-tight font-[800] tracking-[-0.03em] md:text-[1.75rem]">Compress to KB</h3>
+            <p class="mt-1.5 text-[15px] text-ink-2">
+              Make any photo smaller than a limit. Pixels stay the same unless they have to change.
+            </p>
+          </div>
+          <ul class="mt-auto grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="Size limits">
+            {
+              limits.map((kb) => (
+                <li>
+                  <a
+                    href={`/compress-image?kb=${kb}`}
+                    class="num flex min-h-12 items-center justify-center rounded-full border border-line-strong bg-card px-3 text-[15px] font-semibold whitespace-nowrap sm:px-5 text-ink no-underline transition-colors hover:border-ink"
+                  >
+                    Under {kb} KB
+                  </a>
+                </li>
+              ))
+            }
+            <li>
+              <a
+                href="/compress-image"
+                class="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-card px-3 text-[15px] font-semibold whitespace-nowrap sm:px-5 text-ink no-underline transition-colors hover:border-ink"
+              >
+                Any limit <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.25} />
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div class="flex flex-col gap-4 rounded-3xl bg-tool p-5 md:p-7">
+          <div>
+            <h3 class="text-[1.5rem] leading-tight font-[800] tracking-[-0.03em] md:text-[1.75rem]">Enter your own size rule</h3>
+            <p class="mt-1.5 text-[15px] text-ink-2">Your form is not listed? Type the numbers from its notice.</p>
+          </div>
+          <!-- A plain GET form: it opens the tool with this size rule, with or without JavaScript. -->
+          <form action="/compress-image" method="get" class="mt-auto grid grid-cols-3 items-end gap-2 sm:flex sm:flex-wrap">
+            <label class="grid gap-1 text-[13px] font-semibold text-ink-2 sm:w-24">
+              Width (px)
+              <input name="w" type="number" inputmode="numeric" min="1" max="20000" class={field} />
+            </label>
+            <label class="grid gap-1 text-[13px] font-semibold text-ink-2 sm:w-24">
+              Height (px)
+              <input name="h" type="number" inputmode="numeric" min="1" max="20000" class={field} />
+            </label>
+            <label class="grid gap-1 text-[13px] font-semibold text-ink-2 sm:w-24">
+              Limit (KB)
+              <input name="kb" type="number" inputmode="numeric" min="1" max="20000" required class={field} />
+            </label>
+            <button
+              type="submit"
+              class={cn(buttonVariants({ variant: "outline" }), "col-span-3 cursor-pointer rounded-full sm:col-span-1")}
+            >
+              Use this rule
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
   </div>
 </Base>
