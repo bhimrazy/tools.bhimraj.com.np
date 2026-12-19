@@ -37,7 +37,7 @@ A **tool page** is any page that accepts a file, including every preset page.
 - The page never decodes a full-size original. Previews come from the worker at display size (longest side
   1600 px); one worker serves the whole page, one job at a time.
 - A 12 MP photo finishes in under 3 s in Chrome with 4× CPU throttling; `packages/image` PRs state the measured time.
-- Pages without a tool ship no JavaScript except `/theme.js` (about 1 KB gzip, applies the saved theme
+- Pages without a tool ship no JavaScript except the theme script (about 2 KB gzip, applies the saved theme
   before paint); a tool page, home included, ships at most 50 KB gzip before a file is chosen.
 - Keyboard reachable, visible focus, WCAG AA contrast, 44px tap targets.
 - One filled button per view, the phone action bar included. In-slot buttons that repeat the bar's verb are hidden

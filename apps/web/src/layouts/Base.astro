@@ -11,6 +11,8 @@ import InstallApp from "../components/InstallApp.astro";
 import { getFormName } from "../lib/form-name";
 import { guidesIndexPath } from "../lib/guides";
 import { startupImages } from "../lib/ios-splash";
+// A hashed /_astro/ file: cached immutable, and a new script gets a new URL.
+import themeScript from "../scripts/theme.js?url";
 import "../styles/global.css";
 
 interface Props {
@@ -54,7 +56,7 @@ const nav = [
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
-    <script is:inline src="/theme.js"></script>
+    <script is:inline src={themeScript}></script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />

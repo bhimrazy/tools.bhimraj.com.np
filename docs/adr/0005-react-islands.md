@@ -21,7 +21,7 @@ Status: accepted (2026-11-22). Supersedes the Preact choice in 0001; the rest of
   inserts a `<style>`; the one rule it needs is in `global.css`.
 - Controls that server-render a `style=""` attribute (Base UI `Select`, `Slider`) are rendered only
   after hydration. React then sets their styles through the CSSOM, which the CSP allows.
-  `scripts/check-csp.ts` fails the build if a style attribute reaches the HTML.
+  `scripts/check-csp.ts` fails the build if a style attribute reaches the HTML; `scripts/check-size.ts` fails it when a page is over its JS or CSS budget.
 
 ## Why
 
@@ -51,7 +51,7 @@ closes; on a slow connection the tool may need a moment to respond to its first 
 Only the components a page uses are installed (button, input, select, slider, tooltip); others are added
 with `bunx shadcn add` when a feature needs them.
 
-Since the v4 layout (home launcher, form kits) every page also loads `/theme.js` (about 1 KiB gz),
+Since the v4 layout (home launcher, form kits) every page also loads the theme script (`src/scripts/theme.js`, a hashed `/_astro/` file cached immutable; about 2 KiB gz),
 and home is a tool page: on load it ships the launcher's loader and the recent-forms script (about
 2.5 KiB gz with `theme.js` and the shared preload helper); React loads on first use, as above.
 
