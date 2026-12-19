@@ -2,7 +2,7 @@ import type { Rect } from "./layout";
 
 /**
  * The movable crop frame for a cover job: its centre as fractions (0–1) of the source, and how far
- * it is zoomed in. Zoom 1 is the largest frame of the output's shape that fits the source.
+ * it is zoomed in. Zoom 1 is the largest frame of the output's shape the source can hold.
  */
 export interface CropFrame {
   cx: number;

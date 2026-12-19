@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   capLayout,
+  capSide,
   capSize,
   computeLayout,
+  getDecodeSize,
   LOW_MEMORY_PIXELS,
   MAX_CANVAS_PIXELS,
   pixelBudget,
   scaleLayout,
+  toRegion,
   toSourceRect,
 } from "./layout";
 
@@ -154,4 +157,53 @@ test("toSourceRect rounds to whole pixels and stays inside the source", () => {
     w: 150,
     h: 200,
   });
+});
+
+describe("decode size", () => {
+  test("capSide keeps the aspect and caps the longest side", () => {
+    expect(capSide(4000, 3000, 1600)).toEqual({ width: 1600, height: 1200 });
+    expect(capSide(3000, 4000, 1600)).toEqual({ width: 1200, height: 1600 });
+    expect(capSide(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+  });
+
+  test("getDecodeSize applies the pixel budget, then the side cap", () => {
+    // 48 MP on a ≤ 4 GB phone: the budget alone gives 3344 × 2508.
+    expect(getDecodeSize(8000, 6000, LOW_MEMORY_PIXELS)).toEqual({
+      width: 3344,
+      height: 2508,
+    });
+    expect(getDecodeSize(8000, 6000, LOW_MEMORY_PIXELS, 1600)).toEqual({
+      width: 1600,
+      height: 1200,
+    });
+  });
+});
+
+test("toRegion gives source and output parts as fractions", () => {
+  const cover = computeLayout(400, 300, {
+    width: 100,
+    height: 100,
+    crop: { x: 0, y: 0, w: 0.75, h: 1 },
+  });
+  expect(toRegion(cover, 400, 300)).toEqual({
+    src: { x: 0, y: 0, w: 0.75, h: 1 },
+    dst: { x: 0, y: 0, w: 1, h: 1 },
+  });
+  const contain = computeLayout(400, 300, {
+    width: 100,
+    height: 100,
+    fit: "contain",
+  });
+  expect(toRegion(contain, 400, 300)).toEqual({
+    src: { x: 0, y: 0, w: 1, h: 1 },
+    dst: { x: 0, y: 0.12, w: 1, h: 0.75 },
+  });
+  // Scaled down to the canvas cap, the fractions stay the same.
+  const capped = capLayout(
+    computeLayout(8000, 6000, { width: 5000, height: 5000, fit: "contain" }),
+    MAX_CANVAS_PIXELS,
+  );
+  const r = toRegion(capped, 8000, 6000);
+  expect(r.dst.w).toBeCloseTo(1, 3);
+  expect(r.dst.h).toBeCloseTo(0.75, 2);
 });

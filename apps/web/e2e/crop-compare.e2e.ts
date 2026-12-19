@@ -1,46 +1,125 @@
-import { expect, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type TestInfo,
+  test,
+} from "@playwright/test";
 import { decodeImage, makeImage } from "./images";
 import { downloadResult, pickFile, watchPage } from "./page";
 
-test("moving the photo frame by keyboard makes a different file of the exact size", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120_000);
-  const watch = watchPage(page);
+/** Red left half, blue right half: which colour lands at a point tells where the crop came from. */
+const isRed = ([r, , b]: number[]) => r! > 150 && b! < 100;
+const isBlue = ([r, , b]: number[]) => b! > 150 && r! < 100;
+// 3000 × 2000 to 300 × 350: the centre crop shows the red/blue edge at x = 150; a frame at the
+// left edge moves it to x = 262. So x = 225 is blue from the centre and red from the left.
+const PROBE: [number, number] = [225, 175];
+
+async function openPhoto(page: Page) {
   await page.goto("/forms/np/psc/lok-sewa-application#photo");
   const photo = page.locator("section#photo");
   await pickFile(
     photo,
-    await makeImage(page, { name: "me.jpg", width: 3000, height: 2000 }),
+    await makeImage(page, {
+      name: "halves.jpg",
+      width: 3000,
+      height: 2000,
+      kind: "halves",
+    }),
   );
-  const centre = await downloadResult(page, testInfo, photo);
+  return photo;
+}
 
-  const frame = photo.getByRole("application", { name: "Crop frame" });
-  await frame.focus();
-  for (let i = 0; i < 3; i++) await frame.press("Shift+ArrowLeft");
+/** Applies the moved frame, downloads the new file and checks it was cut from the left. */
+async function expectLeftCrop(page: Page, photo: Locator, testInfo: TestInfo) {
   await expect(photo.getByText("Crop changed")).toBeVisible();
   // The file made from the centre is gone until the new crop is used.
   await expect(photo.getByRole("link", { name: /^Download/ })).toHaveCount(0);
-
   await page
     .getByRole("button", { name: "Use this crop" })
     .filter({ visible: true })
     .first()
     .click();
   const moved = await downloadResult(page, testInfo, photo);
-
-  expect(moved.buffer.equals(centre.buffer)).toBe(false);
-  const { width, height } = await decodeImage(page, moved.buffer);
-  expect([width, height]).toEqual([300, 350]);
+  const out = await decodeImage(page, moved.buffer, [PROBE]);
+  expect([out.width, out.height]).toEqual([300, 350]);
+  expect(isRed(out.pixels[0]!)).toBe(true);
   expect(moved.filename).toMatch(/-300x350-[\d.]+kb\.jpg$/);
   // Preset: floor 10 KB x 1024, cap 200 KB x 1000.
   expect(moved.buffer.length).toBeGreaterThanOrEqual(10 * 1024);
   expect(moved.buffer.length).toBeLessThanOrEqual(200_000);
+}
+
+test("moving the photo frame by keyboard crops further left, at the exact size", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const watch = watchPage(page);
+  const photo = await openPhoto(page);
+  const centre = await downloadResult(page, testInfo, photo);
+  const before = await decodeImage(page, centre.buffer, [PROBE]);
+  expect(isBlue(before.pixels[0]!)).toBe(true);
+
+  const frame = photo.getByRole("application", { name: "Crop frame" });
+  await frame.focus();
+  for (let i = 0; i < 4; i++) await frame.press("Shift+ArrowLeft");
+  await expect(photo.getByRole("status").last()).toHaveText(
+    "The frame is at the left edge.",
+  );
+  await expectLeftCrop(page, photo, testInfo);
 
   // Reset returns to the centre; the frame then differs from the one the file was made with.
   await photo.getByRole("button", { name: "Reset" }).click();
   await expect(photo.getByText("Crop changed")).toBeVisible();
+
+  // A new photo starts from the centre frame, never the one moved on the last photo.
+  await photo
+    .getByLabel("Use another photo")
+    .setInputFiles(
+      await makeImage(page, { name: "next.jpg", width: 2000, height: 3000 }),
+    );
+  await expect(photo.getByRole("link", { name: /^Download/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(photo.getByText("Crop changed")).toHaveCount(0);
+  await expect(photo.getByRole("button", { name: "Reset" })).toBeDisabled();
   expect(watch.problems).toEqual([]);
+});
+
+test("dragging the frame with a pointer moves the crop", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const photo = await openPhoto(page);
+  await expect(photo.getByRole("link", { name: /^Download/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  const box = (await photo
+    .getByRole("application", { name: "Crop frame" })
+    .boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.3, y, { steps: 8 });
+  await page.mouse.move(box.x, y, { steps: 8 });
+  await page.mouse.up();
+  await expectLeftCrop(page, photo, testInfo);
+
+  // The page holds a smaller copy of this 3000 px photo, and the compare view says so.
+  await photo.getByRole("button", { name: "Compare" }).click();
+  await expect(photo.getByText("Original (preview)")).toBeVisible();
+});
+
+test("a tap beside the frame moves it there", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const photo = await openPhoto(page);
+  await expect(photo.getByRole("link", { name: /^Download/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  const frame = photo.getByRole("application", { name: "Crop frame" });
+  const box = (await frame.boundingBox())!;
+  await frame.click({ position: { x: box.width * 0.04, y: box.height / 2 } });
+  await expectLeftCrop(page, photo, testInfo);
 });
 
 test("Compare shows original and ours behind a toggle, and its slider answers keys", async ({

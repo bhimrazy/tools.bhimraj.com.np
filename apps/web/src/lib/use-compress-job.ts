@@ -1,8 +1,7 @@
-import { type CompressResult, ImageError } from "@tools/image";
+import { type CompressResult, ImageError, type Size } from "@tools/image";
 import {
   CENTRE_FRAME,
   type CropFrame,
-  type FrameSpace,
   isSameFrame,
   toCropRect,
 } from "@tools/image/crop-frame";
@@ -14,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { getFrameSpace, isCropChanged } from "./crop-state";
 import { clearHandoffUrl, isHandoffUrl, takeHandoff } from "./handoff";
 import { getImageWorker } from "./image-worker";
 import { markIslandReady, takePendingFile } from "./pending-file";
@@ -27,6 +27,10 @@ export interface Original {
   height: number;
   /** A display-size copy made in the worker (longest side ≤ 1600 px), never the file itself. */
   previewUrl: string;
+  /** The preview's own pixel size. */
+  previewSize: Size;
+  /** The size compress jobs decode the file to on this device. */
+  decodedSize: Size;
 }
 
 export type JobResult = CompressResult & {
@@ -36,20 +40,6 @@ export type JobResult = CompressResult & {
   frame: CropFrame | null;
 };
 
-/** The frame's space when `rule` crops a photo to an exact shape, else null (fit on white, or free size). */
-export function getFrameSpace(
-  rule: SizeRule,
-  original: Pick<Original, "width" | "height"> | null,
-): FrameSpace | null {
-  const fit = rule.fit ?? "cover";
-  if (fit !== "cover" || !rule.width || !rule.height || !original) return null;
-  return {
-    srcW: original.width,
-    srcH: original.height,
-    outW: rule.width,
-    outH: rule.height,
-  };
-}
 export type Phase = "empty" | "working" | "done" | "error";
 export interface Failure {
   title: string;
@@ -144,11 +134,8 @@ export function useCompressJob({
   const report = useRef(onResult);
   report.current = onResult;
 
-  const space = getFrameSpace(ranWith ?? target, original);
-  // A result made from another frame than the one shown is not the file the user asked for.
-  const cropChanged = Boolean(
-    made?.frame && space && !isSameFrame(made.frame, frame),
-  );
+  const space = getFrameSpace(ranWith ?? target, original?.decodedSize);
+  const cropChanged = isCropChanged(made?.frame, frame, space);
   const result = cropChanged ? null : made;
 
   const reported = useRef<JobResult | null>(null);
@@ -214,7 +201,12 @@ export function useCompressJob({
     setFile(next);
     setRanWith(opts);
     setMade(null);
-    if (isNew) setFrame(CENTRE_FRAME);
+    if (isNew) {
+      // Until the new preview arrives, nothing of the previous photo (image, name, frame) is shown,
+      // so a drag meant for it can't land on this one.
+      setOriginal(null);
+      setFrame(CENTRE_FRAME);
+    }
     setFailure(null);
     setPhase("working");
 
@@ -231,11 +223,13 @@ export function useCompressJob({
           width: preview.width,
           height: preview.height,
           previewUrl: URL.createObjectURL(preview.blob),
+          previewSize: preview.previewSize,
+          decodedSize: preview.decodedSize,
         };
         setOriginal(source);
       }
 
-      const frameSpace = getFrameSpace(opts, source);
+      const frameSpace = getFrameSpace(opts, source?.decodedSize);
       // The centre frame is today's centre crop, so it sends no crop at all.
       const crop =
         frameSpace && !isSameFrame(useFrame, CENTRE_FRAME)

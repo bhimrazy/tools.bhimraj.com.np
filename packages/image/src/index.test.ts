@@ -163,7 +163,13 @@ test("abort and dispose reject with AbortError", async () => {
 });
 
 test("a preview and a compress job share the queue, one at a time", async () => {
-  const preview = { blob: file, width: 4000, height: 3000 };
+  const preview = {
+    blob: file,
+    width: 4000,
+    height: 3000,
+    previewSize: { width: 1600, height: 1200 },
+    decodedSize: { width: 4000, height: 3000 },
+  };
   const { image, workers } = fakeImageWorker();
   const w = () => workers[0]!;
   const shown = image.preview(file);
@@ -180,4 +186,42 @@ test("a preview and a compress job share the queue, one at a time", async () => 
   w().onmessage?.({ data: { id: 2, ok: true, result } } as MessageEvent);
   expect(await made).toBe(result);
   image.dispose();
+});
+
+describe("preview abort", () => {
+  test("a queued preview is dropped without reaching the worker", async () => {
+    const { image, workers } = fakeImageWorker();
+    const running = image.compress(file, opts);
+    const ctrl = new AbortController();
+    const queued = image.preview(file, ctrl.signal);
+    ctrl.abort();
+    await expect(queued).rejects.toMatchObject({ name: "AbortError" });
+    await settle();
+    expect(workers[0]!.posted.map((m) => m.id)).toEqual([1]);
+    image.dispose();
+    await running.catch(() => {});
+  });
+
+  test("a running preview is cancelled in the worker and frees the slot", async () => {
+    const { image, workers } = fakeImageWorker((msg) =>
+      "cancel" in msg
+        ? { id: msg.id, ok: false, code: "aborted", message: "stopped" }
+        : "preview" in msg
+          ? undefined
+          : { id: msg.id, ok: true, result },
+    );
+    const ctrl = new AbortController();
+    const shown = image.preview(file, ctrl.signal);
+    const next = image.compress(file, opts);
+    await settle();
+    ctrl.abort();
+    await expect(shown).rejects.toMatchObject({ name: "AbortError" });
+    expect(await next).toBe(result);
+    expect(workers[0]!.posted).toEqual([
+      { id: 1, file, preview: true },
+      { id: 1, cancel: true },
+      { id: 2, file, options: opts },
+    ]);
+    image.dispose();
+  });
 });

@@ -9,9 +9,11 @@ import {
   capLayout,
   capSize,
   computeLayout,
+  getDecodeSize,
   MAX_CANVAS_PIXELS,
   pixelBudget,
   scaleLayout,
+  toRegion,
   type Layout,
   type Rect,
 } from "./layout";
@@ -100,16 +102,6 @@ async function crop(
   }
 }
 
-/** Same aspect, longest side ≤ maxSide. */
-function capSide(size: Size, maxSide: number): Size {
-  const k = maxSide / Math.max(size.width, size.height);
-  if (k >= 1) return size;
-  return {
-    width: Math.max(1, Math.floor(size.width * k)),
-    height: Math.max(1, Math.floor(size.height * k)),
-  };
-}
-
 interface Decoded {
   bitmap: ImageBitmap;
   /** The source's own size as displayed (EXIF orientation applied), before any capping. */
@@ -135,12 +127,11 @@ async function decode(
     throw new ImageError("decode_failed", "This image's size can't be read");
   if (area > MAX_SOURCE_PIXELS)
     throw new ImageError("too_many_pixels", "This image has too many pixels");
-  const fitted = (s: Size) =>
-    capSide(capSize(s.width, s.height, budget), maxSide);
+  const target = (s: Size) => getDecodeSize(s.width, s.height, budget, maxSide);
   const capped =
     size &&
-    (fitted(size).width !== size.width || fitted(size).height !== size.height)
-      ? fitted(size)
+    (target(size).width !== size.width || target(size).height !== size.height)
+      ? target(size)
       : undefined;
   let bitmap: ImageBitmap;
   try {
@@ -161,7 +152,7 @@ async function decode(
   }
   const own = size ?? { width: bitmap.width, height: bitmap.height };
   // Size known only as a pixel count, or a browser that ignored the resize options.
-  const within = fitted(bitmap);
+  const within = target(bitmap);
   if (within.width === bitmap.width && within.height === bitmap.height)
     return { bitmap, size: own };
   try {
@@ -188,11 +179,8 @@ export async function readPreview(
 ): Promise<ImagePreview> {
   signal?.throwIfAborted();
   if (typeof createImageBitmap === "undefined") throw unsupported();
-  const { bitmap, size } = await decode(
-    file,
-    pixelBudget(deviceMemory()),
-    maxSide,
-  );
+  const budget = pixelBudget(deviceMemory());
+  const { bitmap, size } = await decode(file, budget, maxSide);
   let canvas: Canvas | undefined;
   try {
     signal?.throwIfAborted();
@@ -203,7 +191,13 @@ export async function readPreview(
       "#ffffff",
     );
     const blob = await toBlob(canvas, "image/jpeg", 0.85);
-    return { blob, width: size.width, height: size.height };
+    return {
+      blob,
+      width: size.width,
+      height: size.height,
+      previewSize: { width, height },
+      decodedSize: capSize(size.width, size.height, budget),
+    };
   } finally {
     bitmap.close();
     release(canvas);
@@ -283,7 +277,7 @@ export async function compressImage(
       image = await crop(source, src, dst.w, dst.h);
       source.close();
     }
-    const fitted = image;
+    const shaped = image;
 
     let canvasScale = 0;
     const draw = async (scale: number) => {
@@ -291,13 +285,13 @@ export async function compressImage(
       release(canvas);
       const layout = scaleLayout(base, scale);
       if (scale === 1) {
-        canvas = render(fitted, layout, background);
+        canvas = render(shaped, layout, background);
         // Fixed-size jobs never redraw, so the canvas is the only copy needed.
-        if (fixedSize) fitted.close();
+        if (fixedSize) shaped.close();
       } else {
         const scaled = await crop(
-          fitted,
-          whole(fitted),
+          shaped,
+          whole(shaped),
           layout.dst.w,
           layout.dst.h,
         );
@@ -363,20 +357,7 @@ export async function compressImage(
       quality: found.quality,
       format: f,
       fitsBytes: blob.size >= minBytes && blob.size <= opts.maxBytes,
-      region: {
-        src: {
-          x: src.x / srcW,
-          y: src.y / srcH,
-          w: src.w / srcW,
-          h: src.h / srcH,
-        },
-        dst: {
-          x: dst.x / base.width,
-          y: dst.y / base.height,
-          w: dst.w / base.width,
-          h: dst.h / base.height,
-        },
-      },
+      region: toRegion(base, srcW, srcH),
     };
   } finally {
     source.close();

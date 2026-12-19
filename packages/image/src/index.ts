@@ -1,4 +1,5 @@
 import { ImageError, toErrorCode } from "./errors";
+import type { Size } from "./image-size";
 import type { Rect } from "./layout";
 import type {
   CancelRequest,
@@ -9,6 +10,7 @@ import type {
 
 export { ImageError, type ImageErrorCode } from "./errors";
 export type { Rect } from "./layout";
+export type { Size } from "./image-size";
 
 export type OutputFormat = "image/jpeg" | "image/webp";
 
@@ -24,7 +26,7 @@ export interface CompressOptions {
   background?: string;
   /**
    * With `fit: "cover"` and both sides set: the part of the source to keep, as fractions (0–1) of
-   * its width and height (see `crop-frame.ts`). Default: centred, as large as the output's shape fits.
+   * its width and height (see `crop-frame.ts`). Default: centred, as large as the source allows.
    */
   crop?: Rect;
 }
@@ -49,6 +51,10 @@ export interface ImagePreview {
   blob: Blob;
   width: number;
   height: number;
+  /** The blob's own pixel size. */
+  previewSize: Size;
+  /** The size compress jobs decode the source to on this device (the pixel budget applied). */
+  decodedSize: Size;
 }
 
 export interface ImageWorker {
@@ -179,10 +185,14 @@ export function createImageWorker(
 
   const runOnMain = (job: Job) => {
     import("./compress")
-      .then(({ compressImage, readPreview }) =>
-        job.task.kind === "compress"
-          ? compressImage(job.file, job.task.opts, job.ctrl.signal)
-          : readPreview(job.file, undefined, job.ctrl.signal),
+      .then(
+        ({
+          compressImage,
+          readPreview,
+        }): Promise<CompressResult | ImagePreview> =>
+          job.task.kind === "compress"
+            ? compressImage(job.file, job.task.opts, job.ctrl.signal)
+            : readPreview(job.file, undefined, job.ctrl.signal),
       )
       .then(
         (result) => finish(job, (j) => j.resolve(result)),

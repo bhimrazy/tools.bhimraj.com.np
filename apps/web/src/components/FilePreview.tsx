@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import { cn } from "cn";
+import { canZoomCompare, getCompareMaxWidth } from "../lib/compare-view";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatFigureKb, formatFileSize } from "../lib/units";
@@ -61,29 +62,30 @@ export interface FilePreviewProps {
 const KEY_STEP = 0.01;
 
 /**
- * Sizes `box` to the largest rect of `aspect` that fits `area`. Set through the CSSOM: this renders
- * only on the client, after a file is chosen, so no style attribute reaches the server HTML (CSP).
+ * Sizes `box` to the largest rect of `aspect` inside `area`, at most `maxWidth` wide, and reports the
+ * width it chose. Set through the CSSOM: this renders only on the client, after a file is chosen, so
+ * no style attribute reaches the server HTML (CSP).
  */
-function useContainBox(aspect: number) {
+function useContainBox(aspect: number, maxWidth = Infinity) {
   const area = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const a = area.current;
     const b = box.current;
     if (!a || !b) return;
-    const fit = () => {
-      const w = a.clientWidth;
-      const h = a.clientHeight;
-      const wide = w / h > aspect;
-      b.style.width = `${Math.floor(wide ? h * aspect : w)}px`;
-      b.style.height = `${Math.floor(wide ? h : w / aspect)}px`;
+    const resize = () => {
+      const w = Math.min(a.clientWidth, a.clientHeight * aspect, maxWidth);
+      b.style.width = `${Math.floor(w)}px`;
+      b.style.height = `${Math.floor(w / aspect)}px`;
+      setWidth(Math.floor(w));
     };
-    fit();
-    const ro = new ResizeObserver(fit);
+    resize();
+    const ro = new ResizeObserver(resize);
     ro.observe(a);
     return () => ro.disconnect();
-  }, [aspect]);
-  return { area, box };
+  }, [aspect, maxWidth]);
+  return { area, box, width };
 }
 
 /** The file in its slot: the movable crop frame for photos, the image otherwise, and Compare once a file is made. */
@@ -100,6 +102,7 @@ export default function FilePreview(props: FilePreviewProps) {
   } = props;
   const [comparing, setComparing] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [canZoom, setCanZoom] = useState(true);
   const showCompare = comparing && result !== null;
 
   return (
@@ -109,7 +112,8 @@ export default function FilePreview(props: FilePreviewProps) {
           <CompareStage
             original={original}
             result={result}
-            zoomed={zoomed}
+            zoomed={zoomed && canZoom}
+            onCanZoom={setCanZoom}
             background={props.background}
           />
         ) : space ? (
@@ -165,7 +169,7 @@ export default function FilePreview(props: FilePreviewProps) {
                   Compare
                 </Button>
               )}
-              {showCompare && (
+              {showCompare && canZoom && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -264,17 +268,30 @@ function CropStage({
       ArrowDown: [0, step],
     };
     const move = moves[e.key];
-    let next: CropFrame | undefined;
-    if (move) next = moveFrame(frame, move[0], move[1], space);
-    else if (e.key === "+" || e.key === "=")
-      next = zoomFrame(frame, frame.zoom + 0.25, space);
-    else if (e.key === "-") next = zoomFrame(frame, frame.zoom - 0.25, space);
-    if (!next) return;
+    const zoomIn = e.key === "+" || e.key === "=";
+    const zoomOut = e.key === "-";
+    if (!move && !zoomIn && !zoomOut) return;
     e.preventDefault();
-    onFrame(next);
+    const next = move
+      ? moveFrame(frame, move[0], move[1], space)
+      : zoomFrame(frame, frame.zoom + (zoomIn ? 0.25 : -0.25), space);
+    const stuck = isSameFrame(next, frame);
+    if (!stuck) onFrame(next);
     const n = toCropRect(next, space);
+    const where = `${Math.round(n.x * 100)}% from the left, ${Math.round(n.y * 100)}% from the top`;
+    // Say what changed, and say so when nothing could.
     setSaid(
-      `Frame ${Math.round(n.x * 100)}% from the left, ${Math.round(n.y * 100)}% from the top.`,
+      !move
+        ? stuck
+          ? zoomIn
+            ? "Zoomed in as far as this photo allows."
+            : "Zoomed out all the way."
+          : `Zoom ${next.zoom.toFixed(1)} times. Frame ${where}.`
+        : stuck
+          ? (move[0] !== 0 ? n.w : n.h) > 0.999
+            ? `The frame fills the photo's ${move[0] !== 0 ? "width" : "height"}, so it can't move that way. Zoom in first.`
+            : `The frame is at the ${{ ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" }[e.key]} edge.`
+          : `Frame ${where}.`,
     );
   };
 
@@ -427,17 +444,34 @@ function CompareStage({
   original,
   result,
   zoomed,
+  onCanZoom,
   background,
 }: {
   original: Original;
   result: JobResult;
   zoomed: boolean;
+  onCanZoom: (ok: boolean) => void;
   background: string;
 }) {
   const clipId = useId();
   const W = result.width;
   const H = result.height;
-  const { area, box } = useContainBox(W / H);
+  const { src, dst } = result.region;
+  // The page has only a preview of the original. When it is smaller than the file, the view is kept
+  // within the preview's own pixels, so the original never looks worse here than it is.
+  const isPreview = original.previewSize.width < original.width;
+  const limits = {
+    previewPx: src.w * original.previewSize.width,
+    share: dst.w,
+    zoom: 1,
+    dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
+  };
+  const { area, box, width } = useContainBox(
+    W / H,
+    isPreview ? getCompareMaxWidth(limits) : Infinity,
+  );
+  const zoomOk = !isPreview || canZoomCompare(limits, width);
+  useLayoutEffect(() => onCanZoom(zoomOk), [zoomOk]);
   const [split, setSplit] = useState(50);
   const range = useRef<HTMLInputElement>(null);
   const divider = useRef<HTMLDivElement>(null);
@@ -451,7 +485,6 @@ function CompareStage({
   const vb = zoomed
     ? { x: W / 4, y: H / 4, w: W / 2, h: H / 2 }
     : { x: 0, y: 0, w: W, h: H };
-  const { src, dst } = result.region;
   // The whole source, placed so that its `src` part lands on the output's `dst` part.
   const imgW = (dst.w * W) / src.w;
   const imgH = (dst.h * H) / src.h;
@@ -524,7 +557,7 @@ function CompareStage({
           />
         </svg>
         <span className="absolute top-2 left-2 rounded-xs bg-image-scrim px-1.5 py-0.5 text-xs font-semibold text-on-image">
-          Original
+          {isPreview ? "Original (preview)" : "Original"}
         </span>
         <span className="absolute top-2 right-2 rounded-xs bg-image-scrim px-1.5 py-0.5 text-xs font-semibold text-on-image">
           Ours

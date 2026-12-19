@@ -115,16 +115,21 @@ loads with `React.lazy` once a file exists and draws only from the worker's disp
   rule's exact shape: an SVG with the image, a `image-scrim` veil outside the frame, a white edge with a dark
   rim (readable on light and dark photos) and corner marks. Drag moves it (pointer and touch; a frame that is
   already full height lets vertical swipes scroll the page), and a tap outside it moves it there. The frame is focusable (`role="application"`,
-  "Crop frame"): arrow keys move it 1% of the image, Shift 10%, `+` and `-` zoom. Below it: "Move the frame to
+  "Crop frame"): arrow keys move it 1% of the image, Shift 10%, `+` and `-` zoom; each move is announced, and so is an
+  edge or the zoom limit when a key can't move it further. Below it: "Move the frame to
   fit your face.", zoom out, a Slider, zoom in, and Reset. Zoom stops where the frame would hold fewer pixels
-  than the output, so it never makes the photo blurrier. It starts at the centre crop; moving it hides the
+  than the output once the photo is decoded on this device (8.4 MP on phones with 4 GB or less), so it
+  never makes the photo blurrier. It starts at the centre crop; moving it hides the
   result and the downloads ("Crop changed" in the slot header) until "Use this crop" makes the file again.
   Signatures and scans keep "fit on white" and show no frame.
 - **Compare** (once a file is made). An outlined toggle with `aria-pressed`, so the default view stays calm. One
   slider over the image: the original on the left, ours on the right, both showing the same region at the
   same size (the result's `region`), with "Original" and "Ours" tags and the figures underneath ("900 KB ·
   2848 × 3840", "39.0 KB · 300 × 350"). Drag anywhere on it; keys move it through a native range input
-  ("Showing 50% original"). "Zoom 2×" shows the middle half of both sides. It fades in, and not under reduced
+  ("Showing 50% original"). "Zoom 2×" shows the middle half of both sides. The original side is the
+  worker's preview, so when that is smaller than the file the tag reads "Original (preview)", the view is
+  never drawn wider than the preview's own pixels (`lib/compare-view.ts`), and Zoom 2× is offered only
+  where the preview still has the pixels for it: the original never looks worse than it is. It fades in, and not under reduced
   motion.
 
 `ResultChecks.tsx` is the measured result, shared by the tool page and kit slots: size with its byte

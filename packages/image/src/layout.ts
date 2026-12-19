@@ -17,7 +17,7 @@ export interface SizeOptions {
   width?: number;
   height?: number;
   fit?: "cover" | "contain";
-  /** Cover only: the part of the source to keep, as fractions (0–1). Default: centred, as large as fits. */
+  /** Cover only: the part of the source to keep, as fractions (0–1). Default: centred, as large as the source allows. */
   crop?: Rect;
 }
 
@@ -132,4 +132,47 @@ export function capLayout(l: Layout, maxPixels: number): Layout {
   return area <= maxPixels
     ? l
     : scaleLayout(l, Math.sqrt(maxPixels / area), Math.floor);
+}
+
+/** Same aspect, longest side ≤ maxSide. Floors, like capSize. */
+export function capSide(
+  width: number,
+  height: number,
+  maxSide: number,
+): { width: number; height: number } {
+  const k = maxSide / Math.max(width, height);
+  if (k >= 1) return { width, height };
+  return {
+    width: Math.max(1, Math.floor(width * k)),
+    height: Math.max(1, Math.floor(height * k)),
+  };
+}
+
+/** The size a source decodes to: at most `budget` pixels and `maxSide` on its longest side. */
+export function getDecodeSize(
+  width: number,
+  height: number,
+  budget: number,
+  maxSide = Infinity,
+): { width: number; height: number } {
+  const byArea = capSize(width, height, budget);
+  return capSide(byArea.width, byArea.height, maxSide);
+}
+
+/** Where an output came from: `src` in fractions of the source, `dst` in fractions of the output. */
+export function toRegion(
+  l: Layout,
+  srcW: number,
+  srcH: number,
+): { src: Rect; dst: Rect } {
+  const { src, dst } = l;
+  return {
+    src: { x: src.x / srcW, y: src.y / srcH, w: src.w / srcW, h: src.h / srcH },
+    dst: {
+      x: dst.x / l.width,
+      y: dst.y / l.height,
+      w: dst.w / l.width,
+      h: dst.h / l.height,
+    },
+  };
 }
