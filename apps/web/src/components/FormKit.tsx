@@ -4,7 +4,9 @@ import {
   type SizeRule,
   type UploadKind,
 } from "@tools/presets";
+import type { GuideRanges } from "@tools/image/guide";
 import BadgeCheck from "lucide-react/icons/badge-check";
+import Camera from "lucide-react/icons/camera";
 import Check from "lucide-react/icons/check";
 import ChevronDown from "lucide-react/icons/chevron-down";
 import ChevronRight from "lucide-react/icons/chevron-right";
@@ -42,6 +44,8 @@ export interface KitUpload {
   checkedOn: string | null;
   /** Where to report that this upload's rule is different. */
   reportUrl: string;
+  /** Official framing for the camera guide; photos without one get a generic outline. */
+  guide?: GuideRanges;
 }
 
 export interface FormKitProps {
@@ -63,6 +67,9 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const REPORT_HINT = "on GitHub, free account needed";
 // The crop frame and compare view load once a file is chosen.
 const FilePreview = lazy(() => import("./FilePreview"));
+// The camera loads only when "Take photo" is tapped.
+const loadCamera = () => import("./CameraSheet");
+const CameraSheet = lazy(loadCamera);
 
 /** A form's kit: one slot per upload, side by side on desktop, and one summary with Download all. */
 export function FormKit({
@@ -278,6 +285,16 @@ function KitSlot({
   const inputId = `${upload}-file`;
   const chooseId = `${upload}-choose`;
   const bodyId = `${upload}-body`;
+  const canTakePhoto = Boolean(
+    kind === "photo" && rule.fit === "cover" && rule.width && rule.height,
+  );
+  const [camera, setCamera] = useState<"closed" | "open" | "failed">("closed");
+  const takeButton = useRef<HTMLButtonElement>(null);
+  const openCamera = () =>
+    void loadCamera().then(
+      () => setCamera("open"),
+      () => setCamera("failed"),
+    );
   const job = useCompressJob({
     inputId,
     target: rule,
@@ -548,6 +565,12 @@ function KitSlot({
             </div>
           )}
 
+          {camera === "failed" && (
+            <p role="alert" className="text-sm text-ink-2">
+              The camera couldn't load. Check your connection, then try again.
+            </p>
+          )}
+
           {result && !pass && (
             <p className="text-sm text-ink-2">
               Fix: crop your {noun} closer, or save it smaller, then add it
@@ -611,22 +634,44 @@ function KitSlot({
               >
                 Use another {noun}
               </label>
+              {canTakePhoto && (
+                <Button
+                  ref={takeButton}
+                  variant="link"
+                  className="min-h-11"
+                  onClick={openCamera}
+                >
+                  Take a new photo
+                </Button>
+              )}
             </div>
           ) : (
             <div className="grid justify-items-start gap-2">
-              <label
-                id={chooseId}
-                htmlFor={inputId}
-                className={cn(
-                  buttonVariants({ variant: isNext ? "default" : "outline" }),
-                  "cursor-pointer",
-                  focusRing,
-                  // On phones the action bar holds this verb.
-                  isNext && "max-md:hidden",
+              <div className="flex flex-wrap gap-2">
+                <label
+                  id={chooseId}
+                  htmlFor={inputId}
+                  className={cn(
+                    buttonVariants({ variant: isNext ? "default" : "outline" }),
+                    "cursor-pointer",
+                    focusRing,
+                    // On phones the action bar holds this verb.
+                    isNext && "max-md:hidden",
+                  )}
+                >
+                  Add {noun}
+                </label>
+                {canTakePhoto && (
+                  <Button
+                    ref={takeButton}
+                    variant="outline"
+                    onClick={openCamera}
+                  >
+                    <Camera aria-hidden="true" />
+                    Take photo
+                  </Button>
                 )}
-              >
-                Add {noun}
-              </label>
+              </div>
               <p className="text-[13px] text-muted-foreground">
                 {rule.fit === "cover"
                   ? kind === "photo"
@@ -639,6 +684,22 @@ function KitSlot({
                 </span>
               </p>
             </div>
+          )}
+
+          {camera === "open" && (
+            <Suspense fallback={null}>
+              <CameraSheet
+                title={`${formName} ${noun}`}
+                width={rule.width!}
+                height={rule.height!}
+                guide={slot.guide}
+                onUse={(file) => void job.run(file)}
+                onClose={() => {
+                  setCamera("closed");
+                  requestAnimationFrame(() => takeButton.current?.focus());
+                }}
+              />
+            </Suspense>
           )}
 
           <details className="group/src -mx-4 mt-1 -mb-4 border-t border-line px-4">

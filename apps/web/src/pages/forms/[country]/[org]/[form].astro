@@ -60,6 +60,9 @@ const kitUploads: KitUpload[] = uploads.map((preset) => {
     source: preset.source,
     checkedOn: preset.verifiedAt ? formatDate(preset.verifiedAt) : null,
     reportUrl: reportRuleUrl(getUploadName(preset), uploadPath(preset)),
+    ...(preset.guide && {
+      guide: { head: preset.guide.head.range, eyesFromBottom: preset.guide.eyesFromBottom.range },
+    }),
   };
 });
 
