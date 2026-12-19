@@ -54,6 +54,21 @@ export function loadIslandOnUse(
       for (const el of islands) mod.hydrate(el);
     });
   };
+  // The island's server-rendered status line (Island.astro): the only feedback a picked file gets
+  // until the code arrives.
+  const say = (el: HTMLElement, text: string) => {
+    const status = el.nextElementSibling;
+    if (
+      !(status instanceof HTMLElement) ||
+      !status.hasAttribute("data-island-status")
+    )
+      return;
+    status.textContent = text;
+    status.hidden = false;
+    whenReady(el, () => {
+      status.hidden = true;
+    });
+  };
   const keep = (
     el: HTMLElement,
     inputId: string | undefined,
@@ -61,7 +76,11 @@ export function loadIslandOnUse(
   ) => {
     if (!file || !inputId) return;
     setPendingFile(el, inputId, file);
+    say(el, "Opening your photo…");
     start();
+    loading?.catch(() =>
+      say(el, "Couldn't open the tool. Check your connection and try again."),
+    );
   };
   if (location.search) start();
 
