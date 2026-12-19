@@ -34,6 +34,22 @@ export interface SizeRule {
   background?: string;
 }
 
+/** One cited range of a photo guide, as fractions (0–1) of the photo's height. */
+export interface GuideBand {
+  range: [number, number];
+  source: { url: string; label: string };
+  /** YYYY-MM-DD the range was read on `source`; null = not checked. */
+  verifiedAt: string | null;
+}
+
+/** Official framing for a photo upload, drawn over the camera view. Never part of `SizeRule`. */
+export interface PhotoGuide {
+  /** Head height, bottom of the chin to the top of the hair. */
+  head: GuideBand;
+  /** Eye line, measured up from the bottom edge. */
+  eyesFromBottom: GuideBand;
+}
+
 export interface Preset {
   /** kebab-case, unique */
   id: string;
@@ -53,6 +69,8 @@ export interface Preset {
   verifiedAt: string | null;
   /** The form's own name in its local script, shown beside the English one and matched by search. */
   formLocalName?: { lang: "ne" | "bn"; text: string };
+  /** Official framing for a photo; absent when the form publishes none (the camera then shows a generic guide). */
+  guide?: PhotoGuide;
   notes?: string;
 }
 
