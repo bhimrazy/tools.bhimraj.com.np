@@ -24,6 +24,9 @@ async function bundle(entry: string, define: Record<string, string> = {}) {
   return result.outputs[0]!.text();
 }
 
+// Only "1" turns it on, so SW_KILL=0 or an empty value can't ship it by mistake.
+const kill = process.env["SW_KILL"] === "1";
+
 const files: string[] = [];
 for await (const f of new Bun.Glob("**/*").scan({ cwd: dist, onlyFiles: true }))
   files.push(f);
@@ -40,17 +43,17 @@ if (!paths.includes("/") || !paths.includes("/offline"))
   throw new Error("build-sw: the build has no home page or offline page");
 const version = await computeVersion(entries, JSON.stringify(vercelConfig));
 
-const kill = await bundle("src/sw/kill.ts");
-const worker = process.env["SW_KILL"]
-  ? kill
+const killWorker = await bundle("src/sw/kill.ts");
+const worker = kill
+  ? killWorker
   : await bundle("src/sw/sw.ts", {
       __VERSION__: JSON.stringify(version),
       __PRECACHE__: JSON.stringify(paths),
     });
 await Bun.write(join(dist, "sw.js"), worker);
-await Bun.write(join(dist, "sw-kill.js"), kill);
+await Bun.write(join(dist, "sw-kill.js"), killWorker);
 
 const precacheBytes = entries.reduce((sum, e) => sum + e.bytes.length, 0);
 console.log(
-  `build-sw: ${process.env["SW_KILL"] ? "KILL SWITCH" : `version ${version}`}; sw.js ${worker.length} B; precache ${paths.length} files, ${precacheBytes} B`,
+  `build-sw: ${kill ? "KILL SWITCH" : `version ${version}`}; sw.js ${worker.length} B; precache ${paths.length} files, ${precacheBytes} B`,
 );

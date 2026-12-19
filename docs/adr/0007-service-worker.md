@@ -18,8 +18,9 @@ Status: accepted (2026-12-19).
     and the manifest, generated from `dist`. Fonts for Devanagari, Bengali and the rest are fetched
     when a page first needs them and kept from then on.
   - Hashed assets: cache first. Pages: network first (with navigation preload) so a corrected size
-    rule is never served stale, falling back to the stored page when offline or when the network
-    takes over 3 seconds, and to a small `/offline` page for anything never stored. Pages are matched
+    rule normally shows at once, falling back to the stored page when offline or when the network
+    takes over 3 seconds (then the page is the one this device last installed, which can lag a size rule
+    corrected since until the new worker is applied), and to a small `/offline` page for anything never stored. Pages are matched
     ignoring the query, so `?file=1` works offline.
   - Never touched: other origins, non-GET requests (except the share target below), anything else.
     Nothing a visitor makes is stored in Cache Storage.
@@ -32,9 +33,15 @@ Status: accepted (2026-12-19).
   also looks for a new version when an installed app returns to the front, at most hourly.
 - **Share target and file handler.** The manifest's `share_target` posts to `/share-target`, which the
   worker answers on the device: it keeps the first image through `src/lib/handoff.ts` (same database,
-  same 60 second limit, same purge), then redirects to `/compress-image?file=1`. A foreign web page
-  as referrer, a non-image or an oversized file opens the tool empty. `file_handlers` uses the page's
-  `launchQueue` the same way. Both are no network.
+  same 60 second limit, same purge), tagged `share`, then redirects to `/compress-image?file=1`. A
+  non-image or an oversized file opens the tool empty. Any site can post to that URL and the worker
+  can't tell a share sheet from a form, so a shared file is not read, previewed or compressed until the
+  visitor taps "Use this photo". `file_handlers` uses the page's `launchQueue` the same way.
+- **A share with no worker reaches the host.** Without a controlling worker the browser's share is a
+  plain multipart POST to the static host, which answers 404 after receiving the body. Nothing in a
+  static site can prevent that, so three things narrow it: the Install control appears only once a worker
+  controls the page; precache retries each file and fails only if a page is missing; and the kill-switch
+  build drops `share_target` and `file_handlers` from the manifest.
 - **Kill switch.** `SW_KILL=1 bun run build` writes a worker that deletes every cache, unregisters
   itself and reloads open pages, as `sw.js`. It has no fetch handler. `dist/sw-kill.js` always holds
   the same code, so e2e tests it. Steps are in [deployment.md](../deployment.md).

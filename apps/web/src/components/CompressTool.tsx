@@ -1,4 +1,5 @@
 import type { OutputFormat } from "@tools/image";
+import { SharedPhotoOffer } from "./SharedPhotoOffer";
 import { kbToMaxBytes, maxBytesToKb, type SizeRule } from "@tools/presets";
 import Check from "lucide-react/icons/check";
 import ChevronRight from "lucide-react/icons/chevron-right";
@@ -211,6 +212,13 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
       </p>
 
       <div className="overflow-hidden rounded-xl border border-line bg-card">
+        {job.offered && (
+          <SharedPhotoOffer
+            file={job.offered}
+            onUse={job.acceptOffered}
+            onDecline={job.declineOffered}
+          />
+        )}
         {/* The task, said as one sentence. */}
         <form
           className="grid gap-3.5 p-4 md:px-6 md:py-5"

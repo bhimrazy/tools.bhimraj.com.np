@@ -35,17 +35,26 @@ export function bindInstall(): void {
     .querySelector("[data-pwa-hint-close]")
     ?.addEventListener("click", () => closeHint(true));
 
-  if (ios) {
-    button.hidden = false;
-    if (shouldShowHint(loadInstallState(), ios === "safari"))
+  // Install only once the worker controls the page: an installed app's "Share to Tools" is a
+  // plain upload to the host unless the worker is there to keep the file on the device.
+  const controlled = () => Boolean(navigator.serviceWorker?.controller);
+  const sync = () => {
+    const offer = ios !== null || prompt !== null;
+    button.hidden = !(offer && controlled());
+    if (
+      ios &&
+      controlled() &&
+      shouldShowHint(loadInstallState(), ios === "safari")
+    )
       hint.hidden = false;
-  }
+  };
+  navigator.serviceWorker?.addEventListener("controllerchange", sync);
 
   // Taken so the browser's own mini-bar doesn't pop up over the tool; ours opens it on request.
   addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     prompt = event as InstallPromptEvent;
-    button.hidden = false;
+    sync();
   });
   addEventListener("appinstalled", () => {
     prompt = null;
@@ -53,6 +62,7 @@ export function bindInstall(): void {
     closeHint(false);
     saveInstallState({ ...loadInstallState(), installed: true });
   });
+  sync();
 
   button.addEventListener("click", async () => {
     if (!prompt) {

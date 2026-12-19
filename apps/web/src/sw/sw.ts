@@ -4,7 +4,7 @@
 // It stores the app itself (pages, scripts, styles, fonts, icons) and nothing a visitor makes:
 // no photos, no results, no form data. It only handles same-origin requests and has no code that
 // can fetch anything else.
-import { saveHandoff } from "../lib/handoff";
+import { HANDOFF_PARAM, saveHandoff } from "../lib/handoff";
 import {
   getScope,
   type ExtendableMessageEvent,
@@ -66,15 +66,38 @@ sw.addEventListener("fetch", (event: FetchEvent) => {
   }
 });
 
-/** Fetches every listed file fresh (bypassing the HTTP cache) and stores it. All or nothing. */
+/** One fresh fetch (bypassing the HTTP cache), tried again twice on a weak connection. */
+async function fetchFresh(path: string): Promise<Response> {
+  let failure: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
+    try {
+      const response = await fetch(new Request(path, { cache: "reload" }));
+      if (response.ok && response.type === "basic" && !response.redirected)
+        return response;
+      failure = new Error(`precache: ${path} answered ${response.status}`);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+/**
+ * Stores every page and, as far as the network allows, every other listed file. Without its pages
+ * the worker can't serve anything offline, so a missing page fails the install and the next visit
+ * tries again; a missing script or font is stored on first use instead (readAsset).
+ */
 async function precache(): Promise<void> {
   const cache = await caches.open(CACHE);
   await Promise.all(
     __PRECACHE__.map(async (path) => {
-      const response = await fetch(new Request(path, { cache: "reload" }));
-      if (!response.ok || response.type !== "basic" || response.redirected)
-        throw new Error(`precache: ${path} answered ${response.status}`);
-      await cache.put(path, response);
+      const isPage = !/\.[a-z0-9]+$/i.test(path);
+      try {
+        await cache.put(path, await fetchFresh(path));
+      } catch (error) {
+        if (isPage) throw error;
+      }
     }),
   );
 }
@@ -117,23 +140,14 @@ async function readAsset(request: Request, url: URL): Promise<Response> {
   return response;
 }
 
-const foreignWebPage = (referrer: string): boolean => {
-  try {
-    const { protocol, origin } = new URL(referrer);
-    return /^https?:$/.test(protocol) && origin !== location.origin;
-  } catch {
-    return false; // No referrer, or an android-app:// one: the system share sheet.
-  }
-};
-
 /**
  * "Share to Tools" from a phone gallery: keeps the first image the way a file dropped on the home
- * page is kept (src/lib/handoff.ts), then opens the compress tool, which takes it. No network.
+ * page is kept (src/lib/handoff.ts), tagged "share", then opens the compress tool, which asks
+ * before using it. Any site can post here, so nothing is read before that tap. No network.
  */
 async function receiveShare(request: Request): Promise<Response> {
   const open = (path: string) =>
     Response.redirect(new URL(path, location.origin).href, 303);
-  if (foreignWebPage(request.referrer)) return open("/compress-image");
   if (Number(request.headers.get("content-length")) > MAX_SHARE_BYTES)
     return open("/compress-image");
   try {
@@ -146,8 +160,8 @@ async function receiveShare(request: Request): Promise<Response> {
           v.type.startsWith("image/") &&
           v.size <= MAX_SHARE_BYTES,
       );
-    if (file && (await saveHandoff(file)))
-      return open("/compress-image?file=1");
+    if (file && (await saveHandoff(file, "share")))
+      return open(`/compress-image?${HANDOFF_PARAM}=1`);
   } catch {
     // A malformed body: the tool opens empty.
   }

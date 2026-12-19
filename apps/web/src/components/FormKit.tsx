@@ -13,6 +13,7 @@ import Download from "lucide-react/icons/download";
 import ScanLine from "lucide-react/icons/scan-line";
 import Signature from "lucide-react/icons/signature";
 import SquareUser from "lucide-react/icons/square-user";
+import { SharedPhotoOffer } from "./SharedPhotoOffer";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -338,6 +339,13 @@ function KitSlot({
         data-bar-target={isNext ? "" : undefined}
         onChange={job.onInput}
       />
+      {job.offered && (
+        <SharedPhotoOffer
+          file={job.offered}
+          onUse={job.acceptOffered}
+          onDecline={job.declineOffered}
+        />
+      )}
       <p className="sr-only" role="status" aria-live="polite">
         {reading
           ? `Reading your ${noun}…`

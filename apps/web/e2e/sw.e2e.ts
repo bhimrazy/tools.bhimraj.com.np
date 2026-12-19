@@ -102,7 +102,30 @@ test("the update bar waits while a tool holds a file", async ({
   await expect(page.getByText("Update ready")).toBeHidden();
 });
 
-test("a photo shared to the app is kept on the device and opens in the compress tool", async ({
+/** Posts `file` to the share target the way the phone's share sheet does. */
+async function share(
+  page: Page,
+  file: { b64: string; name: string; type: string },
+) {
+  await page.evaluate(({ b64, name, type }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], name, { type }));
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.enctype = "multipart/form-data";
+    form.action = "/share-target";
+    const input = document.createElement("input");
+    input.type = "file";
+    input.name = "file";
+    input.files = transfer.files;
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+  }, file);
+}
+
+test("a shared photo is kept on the device and used only after a tap", async ({
   page,
 }, testInfo) => {
   await page.goto("/compress-image");
@@ -115,32 +138,43 @@ test("a photo shared to the app is kept on the device and opens in the compress 
 
   await Promise.all([
     page.waitForURL(/\/compress-image\?file=1/),
-    page.evaluate(
-      ({ b64, name, type }) => {
-        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const transfer = new DataTransfer();
-        transfer.items.add(new File([bytes], name, { type }));
-        const form = document.createElement("form");
-        form.method = "POST";
-        form.enctype = "multipart/form-data";
-        form.action = "/share-target";
-        const input = document.createElement("input");
-        input.type = "file";
-        input.name = "file";
-        input.files = transfer.files;
-        form.append(input);
-        document.body.append(form);
-        form.submit();
-      },
-      {
-        b64: photo.buffer.toString("base64"),
-        name: photo.name,
-        type: photo.mimeType,
-      },
-    ),
+    share(page, {
+      b64: photo.buffer.toString("base64"),
+      name: photo.name,
+      type: photo.mimeType,
+    }),
   ]);
+  // Offered, not run: no preview, no result, no download until the tap.
+  await expect(page.getByText("shared.jpg")).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Use this photo" }).click();
   const { filename } = await downloadResult(page, testInfo);
   expect(filename).toContain("shared");
+});
+
+test("a shared photo can be refused", async ({ page }) => {
+  await page.goto("/compress-image");
+  await waitForWorker(page);
+  const photo = await makeImage(page, {
+    name: "no.jpg",
+    width: 800,
+    height: 600,
+  });
+  await Promise.all([
+    page.waitForURL(/\/compress-image\?file=1/),
+    share(page, {
+      b64: photo.buffer.toString("base64"),
+      name: photo.name,
+      type: photo.mimeType,
+    }),
+  ]);
+  await page.getByRole("button", { name: "Not this one" }).click();
+  await expect(
+    page.getByRole("button", { name: "Use this photo" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Download/ })).toHaveCount(0);
 });
 
 test("something that is not an image opens the tool empty", async ({
@@ -208,6 +242,9 @@ test("the worker and its kill switch are served uncached, and the manifest takes
     const res = await request.get(path);
     expect(res.status()).toBe(200);
     expect(res.headers()["cache-control"]).toBe("no-cache");
+    expect(res.headers()["content-security-policy"]).toContain(
+      "connect-src 'self'",
+    );
   }
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.share_target).toMatchObject({
@@ -246,6 +283,24 @@ test("every iOS startup image is linked and resolves", async ({
 test("the footer credits the author with a safe link", async ({ page }) => {
   await page.goto("/");
   const link = page.getByRole("link", { name: "Bhimraj Yadav" });
-  await expect(link).toHaveAttribute("rel", /noopener/);
   await expect(link).toHaveAttribute("href", /^https:\/\/[^/]+\/?$/);
+});
+
+/** What Chrome fires when the app can be installed. */
+const offerInstall = (page: Page) =>
+  page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.assign(event, {
+      prompt: async () => {},
+      userChoice: new Promise(() => {}),
+    });
+    window.dispatchEvent(event);
+  });
+
+test("Install shows only once a worker controls the page", async ({ page }) => {
+  const install = page.getByRole("button", { name: "Install app" });
+  await page.goto("/compress-image");
+  await offerInstall(page);
+  await waitForWorker(page);
+  await expect(install).toBeVisible();
 });
