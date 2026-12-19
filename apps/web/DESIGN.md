@@ -104,6 +104,29 @@ band). Buttons are never underlined; links in text always are.
 Every disclosure (`<details>`) uses a lucide `chevron-right` that turns 90° when open; the native marker
 is hidden globally.
 
+`Slider` (Base UI) has a 44px-tall control, a `sunk` track filled with `primary`, and a 20px `surface` thumb
+with an ink edge and the standard focus outline. It server-renders a style attribute, so it only appears in
+code that renders after hydration.
+
+`FilePreview.tsx` is the preview area after a file is chosen, on the tool page and in every kit slot. It
+loads with `React.lazy` once a file exists and draws only from the worker's display-size copy:
+
+- **Crop frame** (photo rules: `fit: "cover"` with a width and a height). The whole image with a frame at the
+  rule's exact shape: an SVG with the image, a `image-scrim` veil outside the frame, a white edge with a dark
+  rim (readable on light and dark photos) and corner marks. Drag moves it (pointer and touch; a frame that is
+  already full height lets vertical swipes scroll the page), and a tap outside it moves it there. The frame is focusable (`role="application"`,
+  "Crop frame"): arrow keys move it 1% of the image, Shift 10%, `+` and `-` zoom. Below it: "Move the frame to
+  fit your face.", zoom out, a Slider, zoom in, and Reset. Zoom stops where the frame would hold fewer pixels
+  than the output, so it never makes the photo blurrier. It starts at the centre crop; moving it hides the
+  result and the downloads ("Crop changed" in the slot header) until "Use this crop" makes the file again.
+  Signatures and scans keep "fit on white" and show no frame.
+- **Compare** (once a file is made). An outlined toggle with `aria-pressed`, so the default view stays calm. One
+  slider over the image: the original on the left, ours on the right, both showing the same region at the
+  same size (the result's `region`), with "Original" and "Ours" tags and the figures underneath ("900 KB ·
+  2848 × 3840", "39.0 KB · 300 × 350"). Drag anywhere on it; keys move it through a native range input
+  ("Showing 50% original"). "Zoom 2×" shows the middle half of both sides. It fades in, and not under reduced
+  motion.
+
 `ResultChecks.tsx` is the measured result, shared by the tool page and kit slots: size with its byte
 count, format, and width and height, each with a tick, or a magenta cross when it misses the rule. Icons are `lucide-react`, imported
 per icon (`lucide-react/icons/download`), 20px at 1.75 stroke or 16px at 2.
@@ -132,7 +155,7 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
   text; no gauge before a file); after a file it becomes preview plus result in the same card. When the
   tool also made the image narrower to reach the limit, the result says so.
 - **Kit (form page).** H1 "{name} {kinds} size". One slot per upload, side by side from 768px: header
-  with status glyph and word (on the band when it fits; "Meets our rule" while the rule is unchecked,
+  with the upload's name ("Lok Sewa photo"), status glyph and word (on the band when it fits; "Meets our rule" while the rule is unchecked,
   "Ready" once checked), the shape at true proportion, then the result checks, the rule line, and
   either "Rule not checked yet. Check your notice." (amber glyph) or "Checked {date} against the official
   notice." (badge-check glyph in the text colour) once per upload; both states carry the same weight. "Where this rule comes from" is a closed
@@ -145,7 +168,7 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
   rendered.
 - **Phone action bar** (`ActionBar.tsx`): sticky to the bottom while its tool is on screen, one figure
   and one verb ("98.7 KB · Download image", "1 of 2 ready · Add signature"), the same verb the slot
-  uses. In-slot buttons that repeat its verb are hidden below 768px. Its file action stays a `<label>`
+  uses ("Crop changed · Use this crop" after the frame moves). In-slot buttons that repeat its verb are hidden below 768px. Its file action stays a `<label>`
   (it works before the island loads); keyboard users reach the file input, whose focus ring is drawn on
   the bar's button (`data-bar-target` / `data-bar-action` in global.css). `scroll-padding-bottom` below
   768px keeps focus clear of the bar.

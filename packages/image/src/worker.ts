@@ -1,4 +1,4 @@
-import { compressImage } from "./compress";
+import { compressImage, readPreview } from "./compress";
 import { toErrorCode } from "./errors";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
@@ -17,7 +17,10 @@ scope.onmessage = async ({ data: msg }: MessageEvent<WorkerRequest>) => {
     reply({
       id: msg.id,
       ok: true,
-      result: await compressImage(msg.file, msg.options, ctrl.signal),
+      result:
+        "preview" in msg
+          ? await readPreview(msg.file, undefined, ctrl.signal)
+          : await compressImage(msg.file, msg.options, ctrl.signal),
     });
   } catch (err) {
     reply({

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4402;
+// E2E_PORT lets parallel checkouts run the suite without sharing one server.
+const PORT = Number(process.env.E2E_PORT ?? 4402);
 const executablePath = process.env.BROWSER_PATH;
 const launchOptions = executablePath ? { executablePath } : {};
 

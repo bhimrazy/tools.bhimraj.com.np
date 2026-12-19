@@ -20,7 +20,8 @@ A **tool page** is any page that accepts a file, including every preset page.
 - The result shows the output's actual pixel size, format and size next to the size rule, with a clear pass or fail. A
   file that misses the size rule is never presented as done.
 - Nothing is cropped silently: signatures and scans are fitted onto the background colour; photos crop only inside a
-  frame the user can see and move.
+  frame the user can see and move. Doing nothing keeps the centre crop; a moved frame hides the old file until
+  "Use this crop" makes the new one.
 - Sizes are shown the way the portal states them (KB); the exact byte count is in the result details.
 - Research notes never reach the page. A preset's internal `notes` stay in data; the page shows at most one plain
   sentence from the copy deck.
@@ -33,6 +34,8 @@ A **tool page** is any page that accepts a file, including every preset page.
 
 - The tool is the first thing on the page; explanation comes after.
 - Works at 360px with no horizontal scroll, in light and dark.
+- The page never decodes a full-size original. Previews come from the worker at display size (longest side
+  1600 px); one worker serves the whole page, one job at a time.
 - A 12 MP photo finishes in under 3 s in Chrome with 4× CPU throttling; `packages/image` PRs state the measured time.
 - Pages without a tool ship no JavaScript except `/theme.js` (about 1 KB gzip, applies the saved theme
   before paint); a tool page, home included, ships at most 50 KB gzip before a file is chosen.

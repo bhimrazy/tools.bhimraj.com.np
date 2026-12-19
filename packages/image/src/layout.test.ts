@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   capLayout,
   capSize,
@@ -7,6 +7,7 @@ import {
   MAX_CANVAS_PIXELS,
   pixelBudget,
   scaleLayout,
+  toSourceRect,
 } from "./layout";
 
 test("no size keeps the source", () => {
@@ -97,4 +98,60 @@ test("pixelBudget halves the cap on phones reporting ≤ 4 GB", () => {
   expect(pixelBudget(8)).toBe(MAX_CANVAS_PIXELS);
   expect(pixelBudget(4)).toBe(LOW_MEMORY_PIXELS);
   expect(pixelBudget(2)).toBe(LOW_MEMORY_PIXELS);
+});
+
+describe("crop", () => {
+  test("cover reads the given crop instead of the centre", () => {
+    const l = computeLayout(400, 300, {
+      width: 100,
+      height: 100,
+      crop: { x: 0, y: 0, w: 0.75, h: 1 },
+    });
+    expect(l.src).toEqual({ x: 0, y: 0, w: 300, h: 300 });
+    expect(l.dst).toEqual({ x: 0, y: 0, w: 100, h: 100 });
+    expect(l.width).toBe(100);
+    expect(l.height).toBe(100);
+  });
+
+  test("contain and free-size jobs ignore it", () => {
+    const crop = { x: 0, y: 0, w: 0.5, h: 0.5 };
+    expect(
+      computeLayout(400, 300, { width: 100, height: 100, fit: "contain", crop })
+        .src,
+    ).toEqual({ x: 0, y: 0, w: 400, h: 300 });
+    expect(computeLayout(400, 300, { width: 200, crop }).src).toEqual({
+      x: 0,
+      y: 0,
+      w: 400,
+      h: 300,
+    });
+  });
+
+  test("a crop keeps its pixels through the canvas cap", () => {
+    const l = capLayout(
+      computeLayout(8000, 6000, {
+        width: 5000,
+        height: 5000,
+        crop: { x: 0.1, y: 0, w: 0.75, h: 1 },
+      }),
+      MAX_CANVAS_PIXELS,
+    );
+    expect(l.src).toEqual({ x: 800, y: 0, w: 6000, h: 6000 });
+    expect(l.width * l.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS);
+  });
+});
+
+test("toSourceRect rounds to whole pixels and stays inside the source", () => {
+  expect(toSourceRect({ x: 0.333, y: 0.5, w: 0.5, h: 0.5 }, 300, 200)).toEqual({
+    x: 100,
+    y: 100,
+    w: 150,
+    h: 100,
+  });
+  expect(toSourceRect({ x: 0.9, y: -0.2, w: 0.5, h: 2 }, 300, 200)).toEqual({
+    x: 150,
+    y: 0,
+    w: 150,
+    h: 200,
+  });
 });

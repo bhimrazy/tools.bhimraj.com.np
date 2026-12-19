@@ -17,17 +17,36 @@ export interface SizeOptions {
   width?: number;
   height?: number;
   fit?: "cover" | "contain";
+  /** Cover only: the part of the source to keep, as fractions (0–1). Default: centred, as large as fits. */
+  crop?: Rect;
 }
 
 const px = (n: number) => Math.max(1, Math.round(n));
+const clamp = (n: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, n));
+
+/** A crop given as fractions of the source, in whole source pixels and inside it. */
+export function toSourceRect(crop: Rect, srcW: number, srcH: number): Rect {
+  const w = clamp(px(crop.w * srcW), 1, srcW);
+  const h = clamp(px(crop.h * srcH), 1, srcH);
+  return {
+    x: clamp(Math.round(crop.x * srcW), 0, srcW - w),
+    y: clamp(Math.round(crop.y * srcH), 0, srcH - h),
+    w,
+    h,
+  };
+}
 
 export function computeLayout(
   srcW: number,
   srcH: number,
-  { width, height, fit = "cover" }: SizeOptions,
+  { width, height, fit = "cover", crop }: SizeOptions,
 ): Layout {
   const full = { x: 0, y: 0, w: srcW, h: srcH };
   if (width && height) {
+    const dst = { x: 0, y: 0, w: width, h: height };
+    if (fit === "cover" && crop)
+      return { width, height, src: toSourceRect(crop, srcW, srcH), dst };
     if (fit === "cover") {
       const k = Math.max(width / srcW, height / srcH);
       const w = Math.min(srcW, px(width / k));
@@ -38,7 +57,7 @@ export function computeLayout(
         w,
         h,
       };
-      return { width, height, src, dst: { x: 0, y: 0, w: width, h: height } };
+      return { width, height, src, dst };
     }
     const k = Math.min(width / srcW, height / srcH);
     const w = Math.min(width, px(srcW * k));

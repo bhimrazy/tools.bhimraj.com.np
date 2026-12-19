@@ -34,6 +34,9 @@ const DEFAULT_MAX_KB = 100;
 const CHIPS_KB = [20, 50, 100, 200, 1000];
 // Loaded after first paint: it pulls in Base UI's positioning code, and Select server-renders a style="".
 const FormatSelect = lazy(() => import("./FormatSelect"));
+// The crop frame and compare view load once a file is chosen.
+const FilePreview = lazy(() => import("./FilePreview"));
+const STAGE = "aspect-[4/3] rounded-lg bg-rail";
 
 const positive = (v: string | null | undefined) => {
   const n = Number(v);
@@ -107,7 +110,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
       return toCustomRule(typedKb, typedW, typedH, format);
     },
   });
-  const { phase, original, result, failure, file } = job;
+  const { phase, original, result, failure, file, cropChanged } = job;
 
   const maxKb = maxBytesToKb(target.maxBytes);
   const limitText = `under ${maxKb} KB`;
@@ -127,7 +130,21 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
       ? "Making it smaller on this device…"
       : result
         ? formatVerdict(result.bytes, target)
-        : "";
+        : cropChanged
+          ? "The frame moved. Use this crop to make the file again."
+          : "";
+  const alt = result
+    ? `Saved image, ${result.width} by ${result.height} pixels`
+    : "Your image before compressing";
+  const tag = (
+    <span className="num absolute top-2.5 left-2.5 rounded-xs bg-image-scrim px-2 py-1 text-xs font-semibold text-on-image">
+      {!result
+        ? `Original · ${formatFileSize(original?.bytes ?? 0)}`
+        : pass
+          ? `After · ${fig} KB`
+          : `Best try · ${fig} KB`}
+    </span>
+  );
 
   const onSettings = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -310,7 +327,8 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                 />
               </label>
               <p className="basis-full text-[13px] text-muted-foreground">
-                Set both to crop to that exact size from the centre.
+                Set both to crop to that exact size. You can then move the crop
+                frame.
               </p>
             </fieldset>
           </details>
@@ -402,34 +420,55 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
           {(phase === "working" || phase === "done") && original && (
             <div className="grid items-start md:grid-cols-[minmax(0,1.2fr)_minmax(320px,1fr)]">
               <div className="grid content-start gap-2 p-4 md:p-6">
-                <div className="relative grid aspect-[4/3] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden rounded-lg bg-rail">
-                  <img
-                    src={result?.url ?? original.url}
-                    alt={
-                      result
-                        ? `Saved image, ${result.width} by ${result.height} pixels`
-                        : "Your image before compressing"
-                    }
-                    className="max-h-full max-w-full object-contain"
-                  />
-                  <span className="num absolute top-2.5 left-2.5 rounded-xs bg-image-scrim px-2 py-1 text-xs font-semibold text-on-image">
-                    {!result
-                      ? `Original · ${formatFileSize(original.bytes)}`
-                      : pass
-                        ? `After · ${fig} KB`
-                        : `Best try · ${fig} KB`}
-                  </span>
-                  {phase === "working" && (
-                    <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xs bg-image-scrim px-2.5 py-1.5 text-[13px] font-[550] text-on-image">
-                      <Smartphone
-                        aria-hidden="true"
-                        className="size-4"
-                        strokeWidth={2}
+                <Suspense
+                  fallback={
+                    <div
+                      className={cn(
+                        "relative grid place-items-center p-3",
+                        STAGE,
+                      )}
+                    >
+                      <img
+                        src={result?.url ?? original.previewUrl}
+                        alt={alt}
+                        className="max-h-full max-w-full object-contain"
                       />
-                      Working on this device
-                    </span>
-                  )}
-                </div>
+                      {tag}
+                    </div>
+                  }
+                >
+                  <FilePreview
+                    original={original}
+                    result={result}
+                    space={job.space}
+                    frame={job.frame}
+                    onFrame={job.setFrame}
+                    cropChanged={cropChanged}
+                    onApplyCrop={job.applyCrop}
+                    applyIsMain
+                    applyInBar
+                    cropHint="Move the frame to choose what to keep."
+                    background={target.background ?? "#ffffff"}
+                    stageClassName={STAGE}
+                    controlsClassName="border-b-0 px-0 pb-0"
+                    alt={alt}
+                    overlay={
+                      <>
+                        {!job.space && tag}
+                        {phase === "working" && (
+                          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-xs bg-image-scrim px-2.5 py-1.5 text-[13px] font-[550] text-on-image">
+                            <Smartphone
+                              aria-hidden="true"
+                              className="size-4"
+                              strokeWidth={2}
+                            />
+                            Working on this device
+                          </span>
+                        )}
+                      </>
+                    }
+                  />
+                </Suspense>
                 <p className="num flex flex-wrap gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground">
                   <b
                     className="font-semibold [overflow-wrap:anywhere] text-ink"
@@ -448,11 +487,12 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                 </div>
               </div>
 
-              {/* Phone: the result comes first, the preview after it. */}
+              {/* Phone: the result comes first, the preview after it, unless the preview holds a
+                  crop frame: moving it then never shifts it under the finger. */}
               <div
                 className={cn(
                   "border-line md:min-h-full md:border-l",
-                  phase === "done"
+                  phase === "done" && !job.space
                     ? "order-first border-b md:order-none md:border-b-0"
                     : "border-t md:border-t-0",
                 )}
@@ -490,6 +530,16 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                         Cancel
                       </Button>
                     </div>
+                  </div>
+                )}
+
+                {phase === "done" && cropChanged && (
+                  <div className="grid gap-2 p-4 md:p-6">
+                    <h2 className="t-h3">The frame moved</h2>
+                    <p className="text-[15px] text-ink-2">
+                      Use this crop to make your file from the part inside the
+                      frame.
+                    </p>
                   </div>
                 )}
 
@@ -606,24 +656,30 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
               : "idle"
         }
         figure={
-          result
-            ? `${fig} KB`
-            : phase === "working" && original
-              ? `Now ${formatFileSize(original.bytes)}`
-              : limitText.replace(/^under/, "Under")
+          cropChanged
+            ? "Crop changed"
+            : result
+              ? `${fig} KB`
+              : phase === "working" && original
+                ? `Now ${formatFileSize(original.bytes)}`
+                : limitText.replace(/^under/, "Under")
         }
         caption={
-          result
-            ? pass
-              ? `Under your ${maxKb} KB limit`
-              : `Your limit is ${maxKb} KB`
-            : phase === "working"
-              ? "Making it smaller…"
-              : "Your limit"
+          cropChanged
+            ? "Make the file from the frame"
+            : result
+              ? pass
+                ? `Under your ${maxKb} KB limit`
+                : `Your limit is ${maxKb} KB`
+              : phase === "working"
+                ? "Making it smaller…"
+                : "Your limit"
         }
         bad={Boolean(result && !pass)}
       >
-        {phase === "done" && result && pass ? (
+        {phase === "done" && cropChanged ? (
+          <Button onClick={job.applyCrop}>Use this crop</Button>
+        ) : phase === "done" && result && pass ? (
           <a
             className={cn(buttonVariants())}
             href={result.url}

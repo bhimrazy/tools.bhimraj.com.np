@@ -161,3 +161,23 @@ test("abort and dispose reject with AbortError", async () => {
   });
   await Promise.allSettled([running, queued, pending]);
 });
+
+test("a preview and a compress job share the queue, one at a time", async () => {
+  const preview = { blob: file, width: 4000, height: 3000 };
+  const { image, workers } = fakeImageWorker();
+  const w = () => workers[0]!;
+  const shown = image.preview(file);
+  const made = image.compress(file, opts);
+  await settle();
+  // Only the preview is posted until it answers.
+  expect(w().posted).toEqual([{ id: 1, file, preview: true }]);
+  w().onmessage?.({
+    data: { id: 1, ok: true, result: preview },
+  } as MessageEvent);
+  expect(await shown).toEqual(preview);
+  await settle();
+  expect(w().posted[1]).toEqual({ id: 2, file, options: opts });
+  w().onmessage?.({ data: { id: 2, ok: true, result } } as MessageEvent);
+  expect(await made).toBe(result);
+  image.dispose();
+});

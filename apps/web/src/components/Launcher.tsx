@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { readImageSize } from "@tools/image/image-size";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import { HANDOFF_PARAM, saveHandoff } from "../lib/handoff";
@@ -67,19 +68,19 @@ interface Dropped {
   height: number;
 }
 
+/** Reaches the JPEG SOF marker past typical EXIF and ICC segments. */
+const HEADER_BYTES = 256 * 1024;
+
+/** Reads the size from the file's header; the full image is only ever decoded in the worker. */
 async function readImage(file: File): Promise<Dropped | null> {
   if (!file.type.startsWith("image/") || /hei[cf]/i.test(file.type))
     return null;
-  const url = URL.createObjectURL(file);
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return { file, width: img.naturalWidth, height: img.naturalHeight };
+    const head = await file.slice(0, HEADER_BYTES).arrayBuffer();
+    const size = readImageSize(new Uint8Array(head));
+    return size ? { file, ...size } : null;
   } catch {
     return null;
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
