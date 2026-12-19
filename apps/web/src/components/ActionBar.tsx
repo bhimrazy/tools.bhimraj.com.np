@@ -33,7 +33,7 @@ export function ActionBar({
           {caption}
         </span>
       </p>
-      <div className="flex-none [&>*]:max-w-[60vw] [&>*]:whitespace-normal [&>*]:text-center [&>*]:leading-tight">
+      <div className="flex-none [&>*]:max-w-[55vw] [&>*]:whitespace-normal [&>*]:text-center [&>*]:leading-tight">
         {children}
       </div>
     </div>

@@ -1,9 +1,11 @@
 ---
-import { CompressTool } from "./CompressTool";
+import { CompressTool, type CompressToolProps } from "./CompressTool";
 import Island from "./Island.astro";
+
+type Props = CompressToolProps;
 ---
 
-<Island name="compress" component={CompressTool} />
+<Island name="compress" component={CompressTool} props={{ ...Astro.props }} />
 
 <script>
   import "../islands/compress-tool";

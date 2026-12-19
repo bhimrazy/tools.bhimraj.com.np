@@ -76,15 +76,16 @@ const nav = [
       Skip to content
     </a>
     <header class="border-b border-line bg-card">
-      <div class="mx-auto flex min-h-[60px] w-full max-w-[1120px] items-center gap-2 px-4 md:min-h-[68px] md:gap-5 md:px-8">
-        <Lockup href="/" className="min-h-11 text-[19px] md:text-[21px]" />
+      <!-- Under 360px (a 320px phone, or 400% zoom) the row tightens so the page never scrolls sideways. -->
+      <div class="mx-auto flex min-h-[60px] w-full max-w-[1120px] items-center gap-2 px-4 max-[359px]:gap-1 max-[359px]:px-3 md:min-h-[68px] md:gap-5 md:px-8">
+        <Lockup href="/" className="min-h-11 text-[19px] max-[359px]:text-[17px] md:text-[21px]" />
         <nav aria-label="Main" class="ml-auto flex gap-0.5 md:ml-0">
           {
             nav.map((n) => (
               <a
                 href={n.href}
                 aria-current={section === n.id ? "page" : undefined}
-                class="inline-flex min-h-11 items-center rounded-sm px-1.5 text-[15px] font-medium whitespace-nowrap text-ink-2 no-underline hover:text-ink md:px-2.5 aria-[current=page]:rounded-none aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_-2px_0_var(--color-accent)]"
+                class="inline-flex min-h-11 items-center rounded-sm px-1.5 text-[15px] font-medium max-[359px]:px-1 max-[359px]:text-[14px] whitespace-nowrap text-ink-2 no-underline hover:text-ink md:px-2.5 aria-[current=page]:rounded-none aria-[current=page]:text-ink aria-[current=page]:shadow-[inset_0_-2px_0_var(--color-accent)]"
               >
                 {n.label}
                 {n.rest && <span class="max-sm:sr-only">{n.rest}</span>}

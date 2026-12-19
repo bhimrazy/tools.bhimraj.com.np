@@ -131,8 +131,11 @@ export function useCompressJob({
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const alertHeading = useRef<HTMLHeadingElement>(null);
   const report = useRef(onResult);
   report.current = onResult;
+  /** What to bring into view once the next result or error has rendered. */
+  const toReveal = useRef<"result" | "alert" | null>(null);
 
   const space = getFrameSpace(ranWith ?? target, original?.decodedSize);
   const cropChanged = isCropChanged(made?.frame, frame, space);
@@ -156,6 +159,19 @@ export function useCompressJob({
     const { previewUrl } = original;
     return () => URL.revokeObjectURL(previewUrl);
   }, [original]);
+
+  // After the commit that shows it: a kit folds its other slots in the render after that, which
+  // moves this one, hence the second frame.
+  useEffect(() => {
+    const which = toReveal.current;
+    if (!which || (phase !== "done" && phase !== "error")) return;
+    toReveal.current = null;
+    const heading = which === "alert" ? alertHeading : resultHeading;
+    let id = requestAnimationFrame(
+      () => (id = requestAnimationFrame(() => reveal(heading.current))),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [phase, made]);
 
   // The worker is shared by the page, so unmounting only stops this tool's own job.
   useEffect(() => () => job.current?.abort(), []);
@@ -193,8 +209,16 @@ export function useCompressJob({
     return () => document.removeEventListener("paste", onPaste);
   });
 
-  /** Makes the file. A new file starts from the centre frame; `at` re-runs the same file with a moved one. */
-  async function run(next: File, opts: SizeRule = target, at?: CropFrame) {
+  /**
+   * Makes the file. A new file starts from the centre frame; `at` re-runs the same file with a moved
+   * one. `quiet` (a setting changed) leaves focus and scroll where they are.
+   */
+  async function run(
+    next: File,
+    opts: SizeRule = target,
+    at?: CropFrame,
+    quiet = false,
+  ) {
     job.current?.abort();
     const ctrl = new AbortController();
     job.current = ctrl;
@@ -252,8 +276,8 @@ export function useCompressJob({
         filename,
         frame: frameSpace ? useFrame : null,
       });
+      toReveal.current = quiet ? null : "result";
       setPhase("done");
-      requestAnimationFrame(() => resultHeading.current?.focus());
     } catch (err) {
       if (
         ctrl.signal.aborted ||
@@ -262,6 +286,7 @@ export function useCompressJob({
         return;
       setFailure(toFailure(err, next));
       setOriginal(null);
+      toReveal.current = "alert";
       setPhase("error");
     }
   }
@@ -316,6 +341,7 @@ export function useCompressJob({
     root,
     fileInput,
     resultHeading,
+    alertHeading,
     file,
     ranWith,
     original,
@@ -334,6 +360,21 @@ export function useCompressJob({
     onInput,
     dropHandlers,
   };
+}
+
+/**
+ * Moves focus to a heading that just appeared and scrolls its block (`[data-reveal]`) into view: to
+ * the top on phones, where it would otherwise land under the action bar; only as far as needed on
+ * wider screens.
+ */
+export function reveal(heading: HTMLElement | null) {
+  if (!heading) return;
+  const block = heading.closest<HTMLElement>("[data-reveal]") ?? heading;
+  block.scrollIntoView({
+    block: matchMedia("(width < 48rem)").matches ? "start" : "nearest",
+    behavior: isMotionAllowed() ? "smooth" : "instant",
+  });
+  heading.focus({ preventScroll: true });
 }
 
 /** False under `prefers-reduced-motion: reduce`; read only after a result exists (client side). */

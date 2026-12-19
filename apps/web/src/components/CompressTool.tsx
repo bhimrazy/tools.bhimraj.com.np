@@ -7,8 +7,10 @@ import ImageUp from "lucide-react/icons/image-up";
 import Smartphone from "lucide-react/icons/smartphone";
 import {
   lazy,
+  type MouseEvent,
   type SubmitEvent,
   Suspense,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,18 +18,33 @@ import {
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { openWithHandoff } from "../lib/handoff";
+import { formatKbLabel, KB_STOPS, toStopIndex } from "../lib/kb-scale";
 import { formatFigureKb, formatFileSize } from "../lib/units";
 import { useCompressJob } from "../lib/use-compress-job";
 import { formatVerdict } from "../lib/verdict";
 import { ActionBar } from "./ActionBar";
+import type { CommitReason } from "./KbSlider";
 import { FitsGauge } from "./brand/FitsGauge";
 import { StatusGlyph } from "./brand/StatusGlyph";
 import { ResultBand } from "./ResultBand";
 import { FORMAT_NAME, ResultChecks } from "./ResultChecks";
 
+/** One form upload the result can be taken to. */
+export interface FormLink {
+  /** "Lok Sewa photo" */
+  title: string;
+  /** The upload's section on its form page. */
+  href: string;
+  /** "300 × 350 px · 10–200 KB · JPG" */
+  detail: string;
+}
+
 export interface CompressToolProps {
   /** Prefix for element ids. */
   id?: string;
+  /** Uploads offered under "Use it for a form". */
+  forms?: FormLink[];
 }
 
 const DEFAULT_MAX_KB = 100;
@@ -36,6 +53,10 @@ const CHIPS_KB = [20, 50, 100, 200, 1000];
 const FormatSelect = lazy(() => import("./FormatSelect"));
 // The crop frame and compare view load once a file is chosen.
 const FilePreview = lazy(() => import("./FilePreview"));
+// Base UI's slider code loads after the tool's own; until then an SVG copy holds its place.
+const KbSlider = lazy(() => import("./KbSlider"));
+/** A key held on the slider commits on every step; the file is made once the keys stop. */
+const KEY_COMMIT_MS = 600;
 const STAGE = "aspect-[4/3] rounded-lg bg-rail";
 
 const positive = (v: string | null | undefined) => {
@@ -62,7 +83,26 @@ function toCustomRule(
   return out;
 }
 
-const kbLabel = (kb: number) => (kb >= 1000 ? `${kb / 1000} MB` : `${kb} KB`);
+/**
+ * The same slider drawn in SVG, for the server HTML and until the island loads: same height, track
+ * and thumb, so nothing moves when the real one replaces it. Not a control, so hidden from readers.
+ */
+function KbSliderStatic({ kb }: { kb: number }) {
+  const p = `${(toStopIndex(kb) / (KB_STOPS.length - 1)) * 100}%`;
+  return (
+    <svg className="block h-11 w-full overflow-visible" aria-hidden="true">
+      <rect className="fill-sunk" x="0" y="19" width="100%" height="6" rx="3" />
+      <rect className="fill-primary" x="0" y="19" width={p} height="6" rx="3" />
+      <circle
+        className="fill-surface stroke-ink"
+        cx={p}
+        cy="22"
+        r="9"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
 
 /** False during the server render and hydration, true after: gates parts that SSR with style="". */
 const subscribe = () => () => {};
@@ -74,7 +114,10 @@ const useHydrated = () =>
   );
 
 /** Compress to KB: the task as one sentence, and one work slot that changes state in place. */
-export function CompressTool({ id = "compress" }: CompressToolProps) {
+export function CompressTool({
+  id = "compress",
+  forms = [],
+}: CompressToolProps) {
   const inputId = `${id}-file`;
   const chooseId = `${id}-choose`;
   const resultId = `${id}-result-heading`;
@@ -114,11 +157,20 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
 
   const maxKb = maxBytesToKb(target.maxBytes);
   const limitText = `under ${maxKb} KB`;
-  const ruleWords = `Your limit is ${limitText}.`;
+  // The result, its band and the bar all read the rule the file was made with, never the live
+  // settings, so they can't disagree. Settings changed since then make the result stale.
+  const ranRule = job.ranWith ?? target;
+  const ranMaxKb = maxBytesToKb(ranRule.maxBytes);
+  const ranLimitText = `under ${ranMaxKb} KB`;
+  const ruleWords = `Your limit is ${ranLimitText}.`;
+  const stale =
+    phase === "done" &&
+    Boolean(result) &&
+    JSON.stringify(ranRule) !== JSON.stringify(target);
   // Said out loud when the tool also made the image fewer pixels wide to reach the limit.
   const shrunk =
-    result && original && !positive(w) && result.width < original.width
-      ? `To reach ${maxKb} KB we also made it ${result.width} px wide.`
+    result && original && !ranRule.width && result.width < original.width
+      ? `To reach ${ranMaxKb} KB we also made it ${result.width} px wide.`
       : null;
   const reading = phase === "working" && !original;
   const pass = result?.fitsBytes ?? false;
@@ -128,11 +180,13 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
     ? "Reading your image…"
     : phase === "working"
       ? "Making it smaller on this device…"
-      : result
-        ? formatVerdict(result.bytes, target)
-        : cropChanged
-          ? "The frame moved. Use this crop to make the file again."
-          : "";
+      : stale
+        ? "Settings changed. Make it again to use them."
+        : result
+          ? formatVerdict(result.bytes, ranRule)
+          : cropChanged
+            ? "The frame moved. Use this crop to make the file again."
+            : "";
   const alt = result
     ? `Saved image, ${result.width} by ${result.height} pixels`
     : "Your image before compressing";
@@ -146,9 +200,45 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
     </span>
   );
 
+  // Enter in a field makes the file again; focus stays in the field.
   const onSettings = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (file) void job.run(file);
+    if (file && phase !== "error") void job.run(file, target, undefined, true);
+  };
+
+  /** "Make it again": the file with the settings as they are now. */
+  const again = () => {
+    if (file) void job.run(file, target);
+  };
+
+  /** A chip, the slider or the format changed: make the file again at once, without moving focus. */
+  const rerun = (rule: SizeRule) => {
+    if (file && (phase === "done" || phase === "working") && original)
+      void job.run(file, rule, undefined, true);
+  };
+  const keyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(keyTimer.current), []);
+  const onSliderCommit = (next: number, reason: CommitReason) => {
+    clearTimeout(keyTimer.current);
+    const rule = toCustomRule(String(next), w, h, format);
+    if (reason === "keyboard")
+      keyTimer.current = setTimeout(() => rerun(rule), KEY_COMMIT_MS);
+    else rerun(rule);
+  };
+  const pickKb = (next: number) => {
+    setKb(String(next));
+    rerun(toCustomRule(String(next), w, h, format));
+  };
+  const pickFormat = (next: OutputFormat) => {
+    setFormat(next);
+    rerun(toCustomRule(kb, w, h, next));
+  };
+
+  /** Takes the original file to a form's page, where it is made to that upload's size rule. */
+  const openInForm = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (!file) return;
+    e.preventDefault();
+    void openWithHandoff(file, href);
   };
 
   const smaller = () => {
@@ -243,7 +333,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
               <Suspense fallback={formatStatic}>
                 <FormatSelect
                   value={format}
-                  onChange={setFormat}
+                  onChange={pickFormat}
                   className="h-11 rounded-sm bg-paper text-[19px] font-[650] text-ink md:h-12 md:text-2xl"
                 />
               </Suspense>
@@ -251,6 +341,26 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
               formatStatic
             )}
           </p>
+          <div className="-mt-1.5">
+            {hydrated ? (
+              <Suspense fallback={<KbSliderStatic kb={Number(kb)} />}>
+                <KbSlider
+                  kb={Number(kb)}
+                  onChange={(next) => setKb(String(next))}
+                  onCommit={onSliderCommit}
+                />
+              </Suspense>
+            ) : (
+              <KbSliderStatic kb={Number(kb)} />
+            )}
+            <p
+              className="num flex justify-between text-xs text-muted-foreground"
+              aria-hidden="true"
+            >
+              <span>10 KB</span>
+              <span>1 MB</span>
+            </p>
+          </div>
           <div
             className="flex flex-wrap gap-1.5"
             role="group"
@@ -264,7 +374,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                 size="sm"
                 className="num rounded-full px-3.5 font-[520]"
                 aria-pressed={Number(kb) === c}
-                onClick={() => setKb(String(c))}
+                onClick={() => pickKb(c)}
               >
                 {Number(kb) === c && (
                   <Check
@@ -273,7 +383,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                     strokeWidth={2.5}
                   />
                 )}
-                {kbLabel(c)}
+                {formatKbLabel(c)}
               </Button>
             ))}
           </div>
@@ -332,18 +442,6 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
               </p>
             </fieldset>
           </details>
-          {file &&
-            job.ranWith &&
-            JSON.stringify(job.ranWith) !== JSON.stringify(target) && (
-              <Button
-                type="submit"
-                variant="outline"
-                className="justify-self-start"
-                disabled={phase === "working"}
-              >
-                Try again with these settings
-              </Button>
-            )}
         </form>
 
         {/* The work slot: limits first, then the file, then the result, all in this one place. */}
@@ -353,6 +451,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
               {phase === "error" && failure && (
                 <div
                   role="alert"
+                  data-reveal
                   className="flex gap-3 rounded-lg bg-status-bad-soft p-4"
                 >
                   <StatusGlyph
@@ -360,7 +459,9 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                     className="mt-0.5 size-6 shrink-0 text-status-bad"
                   />
                   <div className="grid gap-1">
-                    <h2 className="t-h3">{failure.title}</h2>
+                    <h2 ref={job.alertHeading} tabIndex={-1} className="t-h3">
+                      {failure.title}
+                    </h2>
                     <p className="text-[15px] text-ink-2">{failure.message}</p>
                   </div>
                 </div>
@@ -448,7 +549,7 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                     applyIsMain
                     applyInBar
                     cropHint="Move the frame to choose what to keep."
-                    background={target.background ?? "#ffffff"}
+                    background={ranRule.background ?? "#ffffff"}
                     stageClassName={STAGE}
                     controlsClassName="border-b-0 px-0 pb-0"
                     alt={alt}
@@ -482,9 +583,12 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                       : `${original.width} × ${original.height} px · ${formatFileSize(original.bytes)}`}
                   </span>
                 </p>
-                <div className="justify-self-start">
-                  {chooseLabel("Choose another image", "outline")}
-                </div>
+                {/* With a result, this sits under the result's main action instead. */}
+                {!result && (
+                  <div className="justify-self-start">
+                    {chooseLabel("Use another image", "outline")}
+                  </div>
+                )}
               </div>
 
               {/* Phone: the result comes first, the preview after it, unless the preview holds a
@@ -507,11 +611,12 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                       <b>Now {formatFileSize(original.bytes)}.</b> {ruleWords}
                     </p>
                     <FitsGauge
-                      hi={target.maxBytes}
+                      hi={ranRule.maxBytes}
                       at={original.bytes}
+                      atText={`Now ${formatFileSize(original.bytes)}`}
                       state="pending"
                       label={`Now ${formatFileSize(original.bytes)}. ${ruleWords}`}
-                      hiText={`${maxKb} KB limit`}
+                      hiText={`${ranMaxKb} KB limit`}
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
@@ -545,20 +650,37 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
 
                 {phase === "done" && result && (
                   <>
+                    {stale && (
+                      <div className="grid gap-2 border-b border-line p-4 md:px-[18px]">
+                        <p className="st text-[15px] text-ink">
+                          <StatusGlyph status="idle" />
+                          Settings changed
+                        </p>
+                        <p className="num text-[15px] text-ink-2">
+                          This file was made for {ranLimitText}. Make it again
+                          to use your new settings.
+                        </p>
+                        {/* On phones the bar holds this verb. */}
+                        <Button
+                          className="hidden justify-self-start md:inline-flex"
+                          onClick={again}
+                        >
+                          Make it again
+                        </Button>
+                      </div>
+                    )}
                     <ResultBand
                       id={resultId}
                       headingRef={job.resultHeading}
                       result={result}
-                      rule={target}
+                      rule={ranRule}
                       originalBytes={original.bytes}
                     />
-                    {pass ? (
-                      <div className="grid gap-3.5 px-4 pt-3.5 pb-4 md:px-[18px]">
-                        <ResultChecks result={result} rule={target} />
-                        {shrunk && (
-                          <p className="text-[13px] text-ink-2">{shrunk}</p>
-                        )}
-                        {/* A real link: Base UI's Button would give it role="button". */}
+                    {/* Verdict, then the main action, then replace, then the proof. */}
+                    <div className="grid gap-3.5 px-4 pt-3.5 pb-4 md:px-[18px]">
+                      {pass && !stale && (
+                        // A real link: Base UI's Button would give it role="button". On phones
+                        // the bar holds this verb.
                         <a
                           className={cn(
                             buttonVariants(),
@@ -578,64 +700,94 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
                             </small>
                           </span>
                         </a>
-                        <div>
-                          <p className="mb-0.5 text-xs font-semibold text-muted-foreground">
-                            Next
+                      )}
+                      {!pass && (
+                        <>
+                          <p>
+                            At{" "}
+                            <span className="num">
+                              {result.width} × {result.height} px
+                            </span>
+                            , this image can't get below {fig} KB.
                           </p>
-                          <button
-                            type="button"
-                            onClick={job.reset}
-                            className="grid min-h-11 w-full cursor-pointer grid-cols-[1fr_16px] items-center gap-2.5 border-t border-line text-left text-[15px] font-[520] hover:bg-sunk"
-                          >
-                            Compress another image
-                            <ChevronRight
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          </button>
-                          <a
-                            href="/#forms"
-                            className="grid min-h-11 w-full grid-cols-[1fr_16px] items-center gap-2.5 border-y border-line text-[15px] font-[520] text-ink no-underline hover:bg-sunk"
-                          >
-                            Use it for a form
-                            <ChevronRight
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          </a>
-                        </div>
+                          {!stale && (
+                            <div className="grid gap-2 rounded-lg border border-line bg-paper p-3.5">
+                              <p className="text-[15px]">
+                                <b>Fix:</b> make it fewer pixels wide, then try
+                                again.
+                              </p>
+                              <Button
+                                className="hidden w-full md:inline-flex"
+                                onClick={smaller}
+                              >
+                                Make it {halfWidth} px wide and try again
+                              </Button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                      <div className="justify-self-start">
+                        {chooseLabel("Use another image", "outline")}
                       </div>
-                    ) : (
-                      <div className="grid gap-4 p-4 md:px-[18px]">
-                        <p>
-                          At{" "}
-                          <span className="num">
-                            {result.width} × {result.height} px
-                          </span>
-                          , this image can't get below {fig} KB.
-                        </p>
-                        <div className="grid gap-2 rounded-lg border border-line bg-paper p-3.5">
-                          <p className="text-[15px]">
-                            <b>Fix:</b> make it fewer pixels wide, then try
-                            again.
-                          </p>
-                          <Button
-                            className="hidden w-full md:inline-flex"
-                            onClick={smaller}
-                          >
-                            Make it {halfWidth} px wide and try again
-                          </Button>
-                        </div>
+                      {(stale || !pass) && (
+                        // A file that misses the size rule, or was made for other settings, is
+                        // only ever a link, and always last among the actions.
                         <a
-                          className="inline-flex min-h-11 items-center gap-2 text-sm font-[550] underline"
+                          className="inline-flex min-h-11 items-center gap-2 justify-self-start text-sm font-[550] underline"
                           href={result.url}
                           download={result.filename}
                         >
                           <Download aria-hidden="true" className="size-4" />
-                          Download the {fig} KB file anyway (over your limit)
+                          {pass
+                            ? `Download the file made for ${ranLimitText}`
+                            : `Download the ${fig} KB file anyway (over your limit)`}
                         </a>
-                      </div>
-                    )}
+                      )}
+                      {pass && <ResultChecks result={result} rule={ranRule} />}
+                      {pass && shrunk && (
+                        <p className="text-[13px] text-ink-2">{shrunk}</p>
+                      )}
+                      {pass && forms.length > 0 && (
+                        <details className="group/forms border-y border-line">
+                          <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-[15px] font-[520] text-ink hover:bg-sunk">
+                            <ChevronRight
+                              aria-hidden="true"
+                              className="size-4 transition-transform group-open/forms:rotate-90"
+                              strokeWidth={2}
+                            />
+                            Use it for a form
+                          </summary>
+                          <p className="pb-2 text-[13px] text-muted-foreground">
+                            Opens the form page with your original image, and
+                            makes it to that form's size rule.
+                          </p>
+                          <ul>
+                            {forms.map((f) => (
+                              <li key={f.href}>
+                                <a
+                                  href={f.href}
+                                  onClick={(e) => openInForm(e, f.href)}
+                                  className="grid min-h-14 grid-cols-[minmax(0,1fr)_16px] items-center gap-3 border-t border-line py-2 text-ink no-underline hover:bg-sunk"
+                                >
+                                  <span className="grid">
+                                    <span className="text-[15px] font-semibold">
+                                      {f.title}
+                                    </span>
+                                    <span className="num text-[13px] text-muted-foreground">
+                                      {f.detail}
+                                    </span>
+                                  </span>
+                                  <ChevronRight
+                                    aria-hidden="true"
+                                    className="size-4 text-muted-foreground"
+                                  />
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
                   </>
                 )}
               </div>
@@ -644,41 +796,52 @@ export function CompressTool({ id = "compress" }: CompressToolProps) {
         </div>
       </div>
 
-      {/* Phone: one figure and one verb, at the bottom of the screen while the tool is on it. */}
+      {/* Phone: one figure and one verb, at the bottom of the screen while the tool is on it. It
+          reads the same result and rule as the band above. */}
       <ActionBar
         glyph={
-          result
-            ? pass
-              ? "fits"
-              : "no"
-            : phase === "working"
-              ? "work"
-              : "idle"
+          stale
+            ? "idle"
+            : result
+              ? pass
+                ? "fits"
+                : "no"
+              : phase === "working"
+                ? "work"
+                : phase === "error"
+                  ? "err"
+                  : "idle"
         }
         figure={
           cropChanged
             ? "Crop changed"
-            : result
-              ? `${fig} KB`
-              : phase === "working" && original
-                ? `Now ${formatFileSize(original.bytes)}`
-                : limitText.replace(/^under/, "Under")
+            : stale
+              ? "Settings changed"
+              : result
+                ? `${fig} KB`
+                : phase === "working" && original
+                  ? `Now ${formatFileSize(original.bytes)}`
+                  : limitText.replace(/^under/, "Under")
         }
         caption={
           cropChanged
             ? "Make the file from the frame"
-            : result
-              ? pass
-                ? `Under your ${maxKb} KB limit`
-                : `Your limit is ${maxKb} KB`
-              : phase === "working"
-                ? "Making it smaller…"
-                : "Your limit"
+            : stale
+              ? `Made for ${ranLimitText}`
+              : result
+                ? pass
+                  ? `Under your ${ranMaxKb} KB limit`
+                  : `Your limit is ${ranMaxKb} KB`
+                : phase === "working"
+                  ? "Making it smaller…"
+                  : "Your limit"
         }
-        bad={Boolean(result && !pass)}
+        bad={Boolean(result && !pass && !stale) || phase === "error"}
       >
         {phase === "done" && cropChanged ? (
           <Button onClick={job.applyCrop}>Use this crop</Button>
+        ) : stale ? (
+          <Button onClick={again}>Make it again</Button>
         ) : phase === "done" && result && pass ? (
           <a
             className={cn(buttonVariants())}
