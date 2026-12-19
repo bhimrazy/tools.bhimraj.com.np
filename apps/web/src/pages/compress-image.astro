@@ -1,7 +1,11 @@
 ---
+import { formPath, groupByForm } from "@tools/presets";
 import CompressIsland from "../components/CompressIsland.astro";
 import Learn from "../components/Learn.astro";
 import Base from "../layouts/Base.astro";
+import { getFormName } from "../lib/form-name";
+
+const forms = [...groupByForm().values()].map((u) => u[0]!);
 ---
 
 <Base
@@ -19,10 +23,22 @@ import Base from "../layouts/Base.astro";
       <li><span aria-current="page" class="text-ink-2">Compress to KB</span></li>
     </ol>
   </nav>
-  <h1 class="t-h1">Compress to KB</h1>
+  <h1 class="t-h1">Compress an image to KB</h1>
   <p class="mt-2 mb-5 max-w-[60ch] text-[15px] text-ink-2 md:mb-7 md:text-[17px]">
     For any form that gives a size limit in KB, and a width and height if it asks for one. Free, and your image stays
     on this device.
+  </p>
+
+  <p class="-mt-2 mb-5 max-w-[60ch] text-[15px] text-ink-2 md:mb-7">
+    Applying for{" "}
+    {
+      forms.map((f, i) => (
+        <>
+          {i > 0 && (i === forms.length - 1 ? " or " : ", ")}
+          <a href={formPath(f)}>{getFormName(f)}</a>
+        </>
+      ))
+    }? Each form page sets the size for you.
   </p>
 
   <CompressIsland />

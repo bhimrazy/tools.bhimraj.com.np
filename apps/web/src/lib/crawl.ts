@@ -1,4 +1,4 @@
-import { formPath, groupByForm } from "@tools/presets";
+import { formPath, formsIndexPath, groupByForm } from "@tools/presets";
 import { absoluteUrl } from "@tools/site";
 
 /** Every indexable page, as site paths. The 404 page is left out. */
@@ -6,6 +6,7 @@ export function listSitePaths(): string[] {
   return [
     "/",
     "/compress-image",
+    formsIndexPath,
     ...[...groupByForm().values()].map((u) => formPath(u[0]!)),
   ];
 }

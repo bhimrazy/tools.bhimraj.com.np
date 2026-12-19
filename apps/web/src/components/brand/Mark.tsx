@@ -26,7 +26,7 @@ export function Lockup({
     <>
       <Mark />
       <span className="lk-t">
-        <span className="lk-w">Tools</span>
+        <span className="lk-w">Tools</span>{" "}
         <span className="lk-by">by Bhimraj</span>
       </span>
     </>
