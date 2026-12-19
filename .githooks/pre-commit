@@ -1,2 +1,2 @@
 #!/bin/sh
-exec bun fmt --staged
+bun fmt --staged && exec bun lint --staged

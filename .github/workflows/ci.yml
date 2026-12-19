@@ -23,6 +23,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun fmt --check
+      - run: bun lint --format github
       - run: bun run check:host
       - run: bun audit --audit-level=high
       # The deploy CLI's own lockfile. Its exact-pinned transitive deps carry known high DoS/ReDoS
