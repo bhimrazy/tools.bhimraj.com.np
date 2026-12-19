@@ -1,4 +1,5 @@
 import Camera from "lucide-react/icons/camera";
+import Check from "lucide-react/icons/check";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import ImageUp from "lucide-react/icons/image-up";
 import Plus from "lucide-react/icons/plus";
@@ -244,17 +245,24 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
   );
 
   return (
-    <div
-      ref={root}
-      className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-start md:gap-10"
-    >
+    <div ref={root} className="grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5">
       <div className="min-w-0">
+        <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-line bg-sunk py-1 pr-3.5 pl-1 text-[13px] font-semibold text-ink-2 md:mb-6 md:text-sm">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hero text-on-hero">
+            <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
+          </span>
+          {/* Phones drop the last words so the chip stays on one line. */}
+          <span>
+            Free · Works offline once saved
+            <span className="max-sm:hidden"> on this device</span>
+          </span>
+        </p>
         <h1 className="t-hero">
           Make your photo or signature the right size for any form.
         </h1>
-        <p className="mt-3 max-w-[48ch] text-[15px] text-ink-2 md:text-[18px]">
-          Free, with no account. It runs in your browser, so your files never
-          leave your phone or computer.
+        <p className="mt-4 max-w-[40ch] text-[17px] text-ink-2 md:mt-5 md:text-[20px] md:leading-normal">
+          Pick your form, add a photo or signature, and download a file that
+          meets its size rule. Your files stay on this device.
         </p>
 
         <form
@@ -262,6 +270,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
           className="mt-5 md:mt-7"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!open) input.current?.focus();
             results.current
               ?.querySelector<HTMLAnchorElement>("a[href]")
               ?.click();
@@ -271,11 +280,11 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
           <label htmlFor="search" className="sr-only">
             Search forms and tools
           </label>
-          <div className="relative">
+          <div className="relative mt-6 md:mt-8">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-2"
-              strokeWidth={2}
+              strokeWidth={2.25}
             />
             <input
               ref={input}
@@ -289,8 +298,14 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               placeholder="Form name, or a size like 300x350 50kb"
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
-              className="h-14 w-full scroll-mt-24 rounded-xl border border-line-strong bg-card pr-4 pl-12 text-[17px] text-ink shadow-e1 transition-colors outline-none placeholder:text-muted-foreground hover:border-ink focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:h-[60px] md:text-lg [&::-webkit-search-cancel-button]:hidden"
+              className="h-15 w-full scroll-mt-24 rounded-2xl border-2 border-ink bg-card pr-4 pl-12 text-[17px] text-ink transition-colors outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:pr-28 md:h-16 md:text-lg [&::-webkit-search-cancel-button]:hidden"
             />
+            <button
+              type="submit"
+              className="absolute top-1/2 right-2 hidden h-11 -translate-y-1/2 cursor-pointer rounded-xl bg-sunk px-4 text-[15px] font-semibold text-ink transition-colors hover:bg-line sm:block md:h-12"
+            >
+              Search
+            </button>
           </div>
           <p id="search-help" className="sr-only">
             Searches stay on this device. Use the down arrow to move to the
@@ -423,7 +438,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               key={t.query}
               href={`/?q=${encodeURIComponent(t.query)}#search`}
               onClick={(e) => onTry(e, t.query)}
-              className="num inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-sm font-[520] whitespace-nowrap text-ink no-underline transition-colors hover:border-ink hover:bg-sunk sm:min-h-9"
+              className="num inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-sm font-[560] whitespace-nowrap text-ink no-underline transition-colors hover:border-ink hover:bg-sunk sm:min-h-10"
             >
               {t.label}
               {t.local && (
@@ -439,12 +454,13 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
         </div>
       </div>
 
-      {/* The band: the page's one brand moment. A file dropped here is routed by what it is. */}
+      {/* The drop box. A file dropped here is routed by what it is. */}
       <section
         aria-labelledby="drop-h"
         className={cn(
-          "group/drop on-band grid gap-4 rounded-xl p-4 transition-shadow sm:p-5 md:mt-1.5 md:p-7",
-          dragging && "shadow-[inset_0_0_0_2px_var(--color-on-band)]",
+          "group/drop grid gap-4 rounded-3xl border-2 border-dashed border-line-strong bg-sunk p-4 transition-colors sm:p-5 md:p-6",
+          dragging && "border-solid border-ink",
+          dropped && "border-solid border-line",
         )}
         onDragOver={(e) => {
           e.preventDefault();
@@ -476,28 +492,36 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
           onChange={onPick}
         />
         {!dropped ? (
-          <div className="grid justify-items-start gap-3">
-            <ImageUp
-              aria-hidden="true"
-              className="size-6 max-md:hidden"
-              strokeWidth={1.75}
-            />
+          <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-x-5">
+            <span className="grid size-14 place-items-center rounded-2xl bg-hero text-on-hero max-sm:hidden md:size-16">
+              <ImageUp
+                aria-hidden="true"
+                className="size-7"
+                strokeWidth={1.75}
+              />
+            </span>
             <div>
-              <h2 id="drop-h" className="t-h3">
+              <h2
+                id="drop-h"
+                className="text-[19px] leading-snug font-[680] tracking-[-0.01em]"
+              >
                 {dragging
-                  ? "Drop it to see what fits"
+                  ? "Drop it to see where it can be used"
                   : "Add a photo or signature"}
               </h2>
-              <p className="mt-1 text-sm text-on-band-muted">
-                Drop it here, paste it, or choose a file. We'll show the forms
+              <p className="mt-1 text-[15px] text-ink-2">
+                Drop it here, paste it, or choose a file. We will show the forms
                 and tools that can use it.
               </p>
             </div>
             {unreadable && (
-              <p role="alert" className="flex items-start gap-2 text-sm">
+              <p
+                role="alert"
+                className="flex items-start gap-2 text-sm text-ink sm:col-span-2"
+              >
                 <StatusGlyph
                   status="err"
-                  className="mt-px size-5 shrink-0 text-status-bad-bright"
+                  className="mt-px size-5 shrink-0 text-status-bad"
                 />
                 <span>
                   Can't open{" "}
@@ -508,12 +532,12 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
                 </span>
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sm:col-span-2">
               <label
                 htmlFor={DROP_ID}
                 className={cn(
-                  buttonVariants({ variant: "inverse" }),
-                  "cursor-pointer group-has-[#drop-file:focus-visible]/drop:outline-2 group-has-[#drop-file:focus-visible]/drop:outline-offset-2 group-has-[#drop-file:focus-visible]/drop:outline-on-band",
+                  buttonVariants(),
+                  "cursor-pointer max-sm:flex-1 group-has-[#drop-file:focus-visible]/drop:outline-2 group-has-[#drop-file:focus-visible]/drop:outline-offset-2 group-has-[#drop-file:focus-visible]/drop:outline-ring",
                 )}
               >
                 Choose a file
@@ -521,40 +545,38 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               <label
                 htmlFor={CAMERA_ID}
                 className={cn(
-                  buttonVariants({ variant: "outline-band" }),
-                  "cursor-pointer group-has-[#drop-camera:focus-visible]/drop:outline-2 group-has-[#drop-camera:focus-visible]/drop:outline-offset-2 group-has-[#drop-camera:focus-visible]/drop:outline-on-band md:hidden",
+                  buttonVariants({ variant: "outline" }),
+                  "cursor-pointer max-sm:flex-1 group-has-[#drop-camera:focus-visible]/drop:outline-2 group-has-[#drop-camera:focus-visible]/drop:outline-offset-2 group-has-[#drop-camera:focus-visible]/drop:outline-ring md:hidden",
                 )}
               >
                 <Camera aria-hidden="true" />
                 Take a photo
               </label>
+              <p className="flex items-center gap-1.5 text-[13px] text-ink-2">
+                <Smartphone
+                  aria-hidden="true"
+                  className="size-4 text-ink"
+                  strokeWidth={2}
+                />
+                Your file stays on this device.
+              </p>
             </div>
-            <p className="flex items-center gap-1.5 text-[13px] text-on-band-muted">
-              <Smartphone
-                aria-hidden="true"
-                className="size-4 text-on-band"
-                strokeWidth={2}
-              />
-              Your file stays on this device.
-            </p>
             {q.maxKb && (
-              <p className="num w-full border-t border-on-band/20 pt-3 text-[13px] text-on-band-muted">
+              <p className="num w-full border-t border-line pt-3 text-[13px] text-ink-2 sm:col-span-2">
                 Size limit from your search:{" "}
-                <b className="text-on-band">under {limitKb} KB</b>
+                <b className="text-ink">under {limitKb} KB</b>
               </p>
             )}
           </div>
         ) : (
           <div className="grid gap-4">
-            <div className="flex items-center gap-3 rounded-lg p-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-on-band)_25%,transparent)]">
-              <span className="sil-band">
-                <Silhouette width={dropped.width} height={dropped.height} />
-              </span>
+            <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-3">
+              <Silhouette width={dropped.width} height={dropped.height} />
               <p className="grid min-w-0 flex-1">
                 <b className="truncate text-[15px]" translate="no">
                   {dropped.file.name}
                 </b>
-                <small className="num text-[13px] text-on-band-muted">
+                <small className="num text-[13px] text-ink-2">
                   {formatFileSize(dropped.file.size)} · {dropped.width} ×{" "}
                   {dropped.height} px
                 </small>
@@ -568,7 +590,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
                     document.getElementById(DROP_ID)?.focus(),
                   );
                 }}
-                className="grid size-11 cursor-pointer place-items-center rounded-full text-on-band hover:bg-on-band/10"
+                className="grid size-11 cursor-pointer place-items-center rounded-full text-ink hover:bg-sunk"
                 aria-label="Remove this file"
               >
                 <X aria-hidden="true" className="size-5" strokeWidth={2} />
@@ -578,10 +600,10 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               What do you want to do with this file?
             </h2>
             {top && (
-              <div className="border-t border-on-band/20 pt-3">
-                <p className="num text-[13px] text-on-band-muted">
-                  {top.title}: <b className="text-on-band">{top.limitText}</b>.
-                  This file is {formatFileSize(dropped.file.size)} now.
+              <div className="border-t border-line pt-3">
+                <p className="num text-[13px] text-ink-2">
+                  {top.title}: <b className="text-ink">{top.limitText}</b>. This
+                  file is {formatFileSize(dropped.file.size)} now.
                 </p>
                 <FitsGauge
                   lo={top.minBytes}
@@ -595,19 +617,19 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
                 />
               </div>
             )}
-            <ul className="border-t border-on-band/20">
+            <ul className="grid gap-2 border-t border-line pt-3">
               {ranked.map((r) => (
                 <li key={r.href}>
                   <a
                     href={r.href}
                     onClick={(e) => void go(e, r.href)}
-                    className="grid min-h-14 grid-cols-[minmax(0,1fr)_16px] items-center gap-3 border-b border-on-band/20 py-2.5 text-on-band no-underline hover:bg-on-band/5"
+                    className="grid min-h-14 grid-cols-[minmax(0,1fr)_16px] items-center gap-3 rounded-xl border border-line bg-card px-4 py-2.5 text-ink no-underline transition-colors hover:border-line-strong"
                   >
                     <span className="grid">
                       <span className="text-[15px] font-semibold">
                         Make a {r.title}
                       </span>
-                      <span className="num text-[13px] text-on-band-muted">
+                      <span className="num text-[13px] text-ink-2">
                         {r.detail}
                       </span>
                     </span>
@@ -619,13 +641,13 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
                 <a
                   href={compressHref}
                   onClick={(e) => void go(e, compressHref)}
-                  className="grid min-h-14 grid-cols-[minmax(0,1fr)_16px] items-center gap-3 py-2.5 text-on-band no-underline hover:bg-on-band/5"
+                  className="grid min-h-14 grid-cols-[minmax(0,1fr)_16px] items-center gap-3 rounded-xl border border-line bg-card px-4 py-2.5 text-ink no-underline transition-colors hover:border-line-strong"
                 >
                   <span className="grid">
                     <span className="text-[15px] font-semibold">
                       Compress to a size in KB
                     </span>
-                    <span className="num text-[13px] text-on-band-muted">
+                    <span className="num text-[13px] text-ink-2">
                       Under {limitKb} KB, or any limit you set
                     </span>
                   </span>
@@ -634,7 +656,7 @@ export function Launcher({ entries, routes, tries, unchecked }: LauncherProps) {
               </li>
             </ul>
             {unchecked && (
-              <p className="text-[13px] text-on-band-muted">
+              <p className="text-[13px] text-ink-2">
                 Not every size rule here is checked against an official notice
                 yet. Each form page shows where its rule came from.
               </p>

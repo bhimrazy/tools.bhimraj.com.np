@@ -1,18 +1,21 @@
 # Design system
 
-Graphite and calm. Every tool ends the same way: the saved file, its real size, and proof that it
-fits the form's size rule. One sky-blue dot means "your file", and nothing else uses sky.
+Bright and calm: white pages, warm ink, one hero colour and soft per-country tints. Every tool ends the
+same way: the saved file, its real size, and proof that it fits the form's size rule. One sky-blue dot
+means "your file", and nothing else uses sky. No red, no gradients, no glass, no neon.
 
 ## Where the theme lives
 
 Everything visual comes from **one block** at the top of `src/styles/global.css`, between
 `THEME` and `end of THEME`. Nothing else in the app defines a colour, font, radius or shadow.
 
-1. **Layer 1, raw palette.** Tailwind v4 steps as plain variables (`--neutral-900`, `--sky-600`).
-   Only layer 2 may point at them.
-2. **Layer 2, semantic tokens.** `@theme { --color-paper: var(--neutral-100); … }`, once for light,
-   then the same names for dark. `--color-*: initial` removes Tailwind's default palette, so only
-   these names exist as utilities: `bg-paper`, `text-ink`, `border-line-strong`, `bg-band`.
+1. **Layer 1, palettes.** Each palette names the same swatches twice, `--l-*` for light and `--d-*` for
+   dark (`--l-ground`, `--l-ink`, `--l-hero`, `--d-surface`…), on `:root` (marigold, the default) and on
+   `:root[data-palette="pistachio"]` and `:root[data-palette="sun-and-ink"]`. Country tints, sky, fuchsia,
+   amber and a few neutrals are shared by all three. Only layer 2 may point at them.
+2. **Layer 2, semantic tokens.** `@theme { --color-paper: var(--l-ground); … }`, once for light, then
+   the same names from the `--d-*` swatches for dark. `--color-*: initial` removes Tailwind's default
+   palette, so only these names exist as utilities: `bg-paper`, `text-ink`, `bg-hero`, `bg-tint-np`.
 3. **shadcn names.** `--background`, `--primary`, `--muted` and the rest are aliases of layer 2
    (`--primary: var(--color-accent)`), so shadcn components take the brand untouched. Never give
    them a colour of their own.
@@ -20,36 +23,49 @@ Everything visual comes from **one block** at the top of `src/styles/global.css`
 Dark mode follows `prefers-color-scheme`; `<html data-theme="dark|light">` overrides it. The
 `dark:` variant follows the same rule, but components rarely need it: the tokens change instead.
 
-**Theme switch.** The footer band holds a System / Light / Dark radiogroup (lucide `monitor`, `sun`,
-`moon`; arrow keys move the choice; 44px targets on phones). `src/scripts/theme.js` is loaded blocking in
-`<head>` (an external file, since the CSP allows no inline script): it reads `localStorage.theme`,
-sets or removes `data-theme` before first paint, keeps both `theme-color` metas in step, follows
-`prefers-color-scheme` while System is chosen, then wires the control. "System" removes the key. The
-control is `hidden` in the HTML and shown by the script, so without JavaScript the OS theme applies.
+**Palettes.** Marigold (warm yellow on warm ink, the default), Pistachio (soft green on green-black) and
+Sun and ink (yellow on blue-black). Each has its own light and dark, so a palette never decides the mode.
+A palette changes only the ground, surfaces, lines, ink and the hero colour; meaning never moves: sky is
+still only "your file", magenta still "does not fit", amber still "not checked yet".
 
-**To recolour:** point layer-2 tokens at other raw steps in both the light and the dark block, then
-check every text pair still reaches 4.5:1 and every border, glyph and gauge part 3:1.
+**Theme and colour switches.** The footer strip holds two radiogroups with the same behaviour: "Colours"
+(a swatch per palette, named Marigold, Pistachio, Sun and ink) and "Theme" (System / Light / Dark: lucide
+`monitor`, `sun`, `moon`). One Tab stop each, arrow keys, Home and End choose at once; 44px targets on
+phones. `src/scripts/theme.js` is loaded blocking in `<head>` (an external hashed file, since the CSP
+allows no inline script; `public/theme.js` is a copy for pages cached before it moved): it reads
+`localStorage.theme` and `localStorage.palette`, sets `data-theme` and `data-palette` on `<html>` before
+first paint, sets every `theme-color` meta to the page colour (`--color-paper`) so the browser bar follows
+both choices, follows `prefers-color-scheme` while System is chosen, then wires the controls. The
+defaults (System, Marigold) store nothing, and an unknown saved value falls back to them. Both groups are
+`hidden` in the HTML and shown by the script, so without JavaScript the OS theme and marigold apply.
+
+**To add or change a palette:** give it every `--l-*` and `--d-*` swatch in one block, add its swatch
+colours (`[data-swatch]`) and its name to `PALETTES` in `theme.js` and the footer list, then run
+`e2e/palette.e2e.ts`: it reads every key pair in each palette and mode from the browser and fails below
+4.5:1 for text or 3:1 for borders and glyphs.
 
 ### Tokens
 
-| Token                                 | Light          | Dark        | Use                                                        |
-| ------------------------------------- | -------------- | ----------- | ---------------------------------------------------------- |
-| `paper`                               | neutral-100    | neutral-950 | page background                                            |
-| `surface` (shadcn `card`, `popover`)  | white          | neutral-900 | cards, fields, header                                      |
-| `sunk` (shadcn `muted`)               | neutral-200    | neutral-800 | inset notes, the not-checked note, hover fill              |
-| `ink`                                 | neutral-950    | neutral-100 | text, the ring of the mark                                 |
-| `ink-2`                               | neutral-700    | neutral-300 | ledes, labels                                              |
-| `muted-foreground`                    | neutral-600    | neutral-400 | help text, captions (the system's `color-muted`)           |
-| `line` (shadcn `border`)              | neutral-200    | neutral-800 | hairlines only, never a control's only edge                |
-| `line-strong` (shadcn `input`)        | neutral-500    | neutral-500 | control borders                                            |
-| `accent` (shadcn `primary`)           | neutral-900    | neutral-100 | the main button, once per view                             |
-| `accent-ink`, `focus` (shadcn `ring`) | neutral-900    | neutral-100 | links, the 2px focus outline                               |
-| `signal`, `signal-bright`             | sky-600/400    | sky-400     | the logo dot, the gauge marker, the Fits dot. Nothing else |
-| `band`, `on-band`, `on-band-muted`    | neutral-900    | neutral-800 | footer band, result slab, home tool panel (`.on-band`)     |
-| `status-bad` (shadcn `destructive`)   | fuchsia-700    | fuchsia-300 | doesn't fit, can't open. Magenta, never red                |
-| `status-warn`, `status-warn-icon`     | ink, amber-500 | amber-400   | not-checked glyph only                                     |
-| `rail-*`                              |                |             | the fit gauge                                              |
-| `viewfinder`                          | neutral-950    | neutral-950 | the camera view, dark in both themes; text is `on-image`   |
+| Token                                   | Light          | Dark        | Use                                                           |
+| --------------------------------------- | -------------- | ----------- | ------------------------------------------------------------- |
+| `paper`                                 | `l-ground`     | `d-ground`  | page background (white in every light palette)                |
+| `surface` (shadcn `card`, `popover`)    | `l-surface`    | `d-surface` | cards, fields, header, rule rows on a tint                    |
+| `sunk` (shadcn `muted`), `accent-soft`  | `l-sunk`       | `d-sunk`    | footer, drop box, chips' hover, inset notes                   |
+| `ink`                                   | `l-ink`        | `d-ink`     | text, the ring of the mark                                    |
+| `ink-2`, `muted-foreground`             | `l-ink-2`      | `d-ink-2`   | ledes, labels, help text                                      |
+| `line` (shadcn `border`)                | `l-line`       | `d-line`    | hairlines only, never a control's only edge                   |
+| `line-strong` (shadcn `input`)          | `l-edge`       | `d-edge`    | control borders, the drop box's dashed edge                   |
+| `accent` (shadcn `primary`)             | `l-ink`        | `d-ink`     | the main button, once per view                                |
+| `accent-ink`, `focus` (shadcn `ring`)   | `l-ink`        | `d-ink`     | links, the 2px focus outline                                  |
+| `hero`, `on-hero`                       | `l-hero`       | `d-hero`    | the sample compare card, the chip's tick, the drop box tile   |
+| `tool`                                  | `l-tool`       | `d-tool`    | the home tool cards                                           |
+| `tint-np`, `tint-us`, `tint-bd`, `-ink` | shared         | shared      | one tint per country on home form cards and trust tiles       |
+| `signal`, `signal-bright`               | sky-600/400    | sky-400     | the logo dot, the gauge marker, the Fits dot. Nothing else    |
+| `band`, `on-band`, `on-band-muted`      | `l-band`       | `d-band`    | the result head when a file fits, the "Ours" tag (`.on-band`) |
+| `status-bad` (shadcn `destructive`)     | fuchsia-700    | fuchsia-300 | does not fit, cannot open. Magenta, never red                 |
+| `status-warn`, `status-warn-icon`       | ink, amber-500 | amber-400   | not-checked glyph only                                        |
+| `rail-*`                                |                |             | the fit gauge                                                 |
+| `viewfinder`                            | neutral-950    | neutral-950 | the camera view, dark in both themes; text is `on-image`      |
 
 Two names differ from the design system because shadcn already uses them: the system's
 `color-muted` (help text) is `muted-foreground` here, and shadcn's `muted` is the `sunk` fill.
@@ -62,7 +78,7 @@ Devanagari and Bengali runs use **Noto Sans Devanagari** and **Noto Sans Bengali
 them (home and form pages); the browser fetches a script's file only when that script appears.
 Set `lang` on every such run.
 
-Styles: `.t-hero` (home headline only; 28 / 46 / 56px at phone / 768 / 1024), `.t-h1` (21 / 36 / 40px),
+Styles: `.t-hero` (home headline only; 36 / 52 / 64px at phone / 768 / 1024, weight 800, tight tracking), `.t-h1` (21 / 36 / 40px),
 `.t-h2` (19 / 24px), `.t-h3`; body 16px; captions 13px. The task sentence on a tool is 19 / 26px.
 Figures use `.num` (tabular, lining). Inputs stay 16px or larger so phones don't zoom.
 
@@ -70,7 +86,8 @@ Figures use `.num` (tabular, lining). Inputs stay 16px or larger so phones don't
 
 Tailwind's 4px grid. Page gutter 16px on phone, 32px from 768px; content max 1120px.
 Radii: `rounded-xs` 4px, `rounded-sm` 6px, `rounded-lg` 10px (buttons, fields), `rounded-xl`
-14px (cards, result slab), `rounded-full` (chips, rail). Flat by default; `shadow-e1`/`shadow-e2`
+14px (cards, result slab), `rounded-2xl` (home search, compare image), `rounded-3xl` (home drop box,
+form cards, tool cards, the compare card), `rounded-full` (chips, rail, header links). Flat by default; `shadow-e1`/`shadow-e2`
 only on things that float. Buttons are 48px (`sm` 44px on phone, 40px from 640px).
 
 ## Brand pieces (`src/components/brand`)
@@ -89,7 +106,7 @@ only on things that float. Buttons are 48px (`sm` 44px on phone, 40px from 640px
   sliders have one. Figures round down on a pass and up on a fail (`formatFigureKb`).
 - **Silhouette** (`Silhouette.tsx`): a form's upload shape at true proportion, filled with `sunk` and
   never dashed, in a 40px box (search results, the dropped file) or 20px beside each upload in a home
-  form row. `SilhouetteFrame` is the large version in an empty kit slot, with the pixel width above and
+  form card. `SilhouetteFrame` is the large version in an empty kit slot, with the pixel width above and
   height beside it; the whole shape is a tap target for the slot's file input.
 - **Fit motion**: when a result appears, the meter's pin moves from the original file's size to the
   saved size (420ms, `--ease-settle`, an SVG `<animate>` so nothing inline is needed) and the result
@@ -168,20 +185,38 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
 
 ## Page patterns
 
-- **One band per page.** The graphite band (`.on-band`) is the brand moment: the drop panel on home,
-  the result head when a file fits (tool page and kit slot header), and the footer.
+- **One hero per page.** On home the hero colour fills one thing, the sample compare card. On tools the
+  band (`.on-band`) is the result head when a file fits (tool page and kit slot header). Header and
+  footer stay quiet: white header with a hairline, `sunk` footer with link columns, then a strip with the
+  lockup, one sentence, Install, the two switches, the independence notice and "A product by Bhimraj
+  Yadav".
 - **Names.** A form has one short name ("Lok Sewa", "DV Lottery", "Teletalk") from `lib/form-name.ts`;
   an upload is "{name} {kind}" ("Lok Sewa photo"). Every label derives from it. The tool is "Compress to
   KB" (the phone nav shows "Compress" and keeps " to KB" for screen readers).
+- **Home layout.** Desktop: two columns, the launcher on the left (eyebrow chip "Free · Works offline once
+  saved on this device", the headline, search, Try chips, the drop box) and the sample compare card on the
+  right; then the trust row (Free, No account, Nothing is uploaded, Works offline once saved: a tinted icon
+  tile and a few words each), "Your recent forms", "Pick your form", and the two tool cards. Phones keep
+  the placement rule: header, headline, search, chips, drop box, forms, tools, then the sample and the
+  trust row (`max-lg:order-*`; the DOM keeps the desktop order).
+- **Sample compare** (`CompareCard.astro`, `scripts/compare-card.ts`): one real pair made on this site by
+  `scripts/make-sample.ts` (a rendered 4000 × 3000 studio shot through `compressImage` with the Lok Sewa
+  photo rule; files in `src/assets/sample/`). The left side is the original's own pixels for the same region,
+  never softened. A native range input (opacity 0) carries the keys and "Showing N% original"; a drag
+  anywhere moves the line; a tag steps aside when its side is under 30%. The caption gives both figures
+  ("3.6 MB → 29.4 KB", read as "to") and says what the sample is. Without JavaScript it rests at 50%.
+- **Form cards** (`FormCard.astro`): one per form, tinted by country, with the country, a badge ("Checked
+  {date}" solid, or "Not checked yet" dashed with the amber glyph; from the presets' `verifiedAt`, only
+  when every upload is checked), the short name as the card's only link (its `::after` covers the card),
+  the local-script name and form title, and one row per upload (shape, kind, size rule).
 - **Home is a launcher.** Search first (`Launcher.tsx`): it reads sizes and limits ("300x350 50kb",
   "under 100 kb"; small figures without a unit read as mm and never match a px rule) and matches
-  form names in English, Nepali and Bengali, over real presets only. The band takes a file and lists
+  form names in English, Nepali and Bengali, over real presets only. The drop box takes a file and lists
   where it can go; a wide image offers signature uploads first. The chosen page receives the file
   through IndexedDB (`lib/handoff.ts`, deleted on arrival or after 5 minutes). Forms follow
-  `COUNTRY_ORDER` in `@tools/presets` (Nepal, United States, Bangladesh), one row per form
-  (`FormRow.astro`) listing each upload's shape and size rule. "Checked {date}" appears only when true;
-  the unchecked state is one line under the Forms heading. Search lists forms that miss a typed size or
-  limit under "Other forms", after the row that makes exactly what was typed. Before a file, the band
+  `COUNTRY_ORDER` in `@tools/presets` (Nepal, United States, Bangladesh), one card per form on home
+  (`FormCard.astro`) and one row per form on `/forms` (`FormRow.astro`). Search lists forms that miss a typed size or
+  limit under "Other forms", after the row that makes exactly what was typed. Before a file, the drop box
   shows no gauge. "Your recent forms" (names and dates only, in `localStorage`) is drawn by a few lines of
   plain script, never React.
 - **Tool page: one work slot.** The task sentence and the drop area sit in one card (the limit is
@@ -245,5 +280,7 @@ Check your notice before you submit." Sentence case, no exclamation marks, no em
   code on first use and must work as server HTML until then (see `docs/adr/0005-react-islands.md`);
   a URL with a query (a size rule from search, a file from home) loads it at once.
 - 44px tap targets, visible focus, AA contrast, 360px width, light and dark. Nothing scrolls sideways at
-  320px (400% zoom): below 360px the header tightens its gaps, lockup and nav text.
+  320px (400% zoom): below 640px the nav text is 14px, and below 360px the header also tightens its gaps,
+  lockup and link padding.
+- No bottom tab bar: on phones the only fixed bar is the tool's action bar.
 - `prefers-reduced-motion` sets all durations to 0.
