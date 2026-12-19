@@ -1,0 +1,13 @@
+---
+import { cn } from "cn";
+import { buttonVariants } from "../components/ui/button";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="You're offline" description="This page isn't saved on your device." path="/offline" noindex search={false}>
+  <div class="grid justify-items-start gap-4 py-8">
+    <h1 class="t-h1">You're offline</h1>
+    <p class="max-w-[52ch] text-ink-2">This page isn't saved on your device yet. Pages you've opened before still work.</p>
+    <a href="/compress-image" class={cn(buttonVariants())}>Open Compress to KB</a>
+  </div>
+</Base>
