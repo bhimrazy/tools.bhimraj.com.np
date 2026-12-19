@@ -145,13 +145,14 @@ export default function CameraSheet({
 
   // Open as a modal (focus stays inside, Escape is ours), and start the camera unless the tips show.
   useEffect(() => {
-    dialog.current?.showModal();
+    const node = dialog.current;
+    node?.showModal();
     if (view.kind === "starting") void start(facing);
     return () => {
       stopCamera();
       beeper.current?.dispose();
       sampler.current?.dispose();
-      dialog.current?.close();
+      node?.close();
     };
     // Mount-only: opening the dialog and the first camera start happen once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +253,7 @@ export default function CameraSheet({
       .then(() => setTorchOn(on))
       .catch(() => setHasTorch(false));
   };
-  const useFile = (file: File) => {
+  const takeFile = (file: File) => {
     onUse(file);
     close();
   };
@@ -438,7 +439,7 @@ export default function CameraSheet({
           width={width}
           height={height}
           onRetake={() => void start(facing)}
-          onUse={() => useFile(view.file)}
+          onUse={() => takeFile(view.file)}
           onClose={close}
         />
       )}
@@ -460,7 +461,7 @@ export default function CameraSheet({
               Try again
             </Button>
           )}
-          <CameraAppButton facing={facing} onFile={useFile} />
+          <CameraAppButton facing={facing} onFile={takeFile} />
         </Notice>
       )}
     </dialog>
