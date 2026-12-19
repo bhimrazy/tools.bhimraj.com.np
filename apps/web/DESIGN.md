@@ -83,9 +83,10 @@ only on things that float. Buttons are 48px (`sm` 44px on phone, 40px from 640px
   `style` attribute. The upper limit sits at two thirds; ticks above the marker; a file that fits
   is a sky circle, one that doesn't is a magenta diamond. Figures round down on a pass and up on a
   fail (`formatFigureKb`).
-- **Silhouette** (`Silhouette.tsx`): a form's upload shape at true proportion in a 40px box (rows,
-  search results, the dropped file). `SilhouetteFrame` is the large version in an empty kit slot, with
-  the pixel width above and height beside it.
+- **Silhouette** (`Silhouette.tsx`): a form's upload shape at true proportion, filled with `sunk` and
+  never dashed, in a 40px box (search results, the dropped file) or 20px beside each upload in a home
+  form row. `SilhouetteFrame` is the large version in an empty kit slot, with the pixel width above and
+  height beside it; the whole shape is a tap target for the slot's file input.
 - **Fit motion**: when a result appears, the gauge marker moves from the original file's size to the
   saved size (420ms, `--ease-settle`, an SVG `<animate>` so nothing inline is needed) and the result
   band fades in. Under `prefers-reduced-motion` the animate element is not rendered and durations are 0.
@@ -95,9 +96,16 @@ Favicon and app icons in `public/` are the system's Logos files (app tile, maska
 ## Components
 
 shadcn/ui, Base UI variant, in `src/components/ui`, added with `bunx shadcn add <name>`.
-Restyle through their `cva` variants, not per use. Button variants: `default` (main),
-`outline` (secondary; `aria-pressed` makes it a selected chip), `ghost`, `destructive` (outlined
-magenta), `link`, `inverse` and `outline-band` (on the band). Icons are `lucide-react`, imported
+Restyle through their `cva` variants, not per use. Button variants: `default` (main, one per view),
+`outline` (secondary; `aria-pressed` makes it a selected chip: an ink border two pixels wide and a tick,
+never a fill), `ghost`, `destructive` (outlined magenta), `link`, `inverse` and `outline-band` (on the
+band). Buttons are never underlined; links in text always are.
+
+Every disclosure (`<details>`) uses a lucide `chevron-right` that turns 90° when open; the native marker
+is hidden globally.
+
+`ResultChecks.tsx` is the measured result, shared by the tool page and kit slots: size with its byte
+count, format, and width and height, each with a tick, or a magenta cross when it misses the rule. Icons are `lucide-react`, imported
 per icon (`lucide-react/icons/download`), 20px at 1.75 stroke or 16px at 2.
 
 In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
@@ -106,27 +114,47 @@ In `.astro` files, use `cn(buttonVariants(...))` so conflicting classes merge.
 
 - **One band per page.** The graphite band (`.on-band`) is the brand moment: the drop panel on home,
   the result head when a file fits (tool page and kit slot header), and the footer.
+- **Names.** A form has one short name ("Lok Sewa", "DV Lottery", "Teletalk") from `lib/form-name.ts`;
+  an upload is "{name} {kind}" ("Lok Sewa photo"). Every label derives from it. The tool is "Compress to
+  KB" (the phone nav shows "Compress" and keeps " to KB" for screen readers).
 - **Home is a launcher.** Search first (`Launcher.tsx`): it reads sizes and limits ("300x350 50kb",
   "under 100 kb"; small figures without a unit read as mm and never match a px rule) and matches
   form names in English, Nepali and Bengali, over real presets only. The band takes a file and lists
   where it can go; a wide image offers signature uploads first. The chosen page receives the file
   through IndexedDB (`lib/handoff.ts`, deleted on arrival or after 5 minutes). Forms follow
-  `COUNTRY_ORDER` in `@tools/presets` (Nepal, United States, Bangladesh), grouped by form, one row per
-  upload. "Your recent forms" (names and dates only, in `localStorage`) is drawn by a few lines of
+  `COUNTRY_ORDER` in `@tools/presets` (Nepal, United States, Bangladesh), one row per form
+  (`FormRow.astro`) listing each upload's shape and size rule. "Checked {date}" appears only when true;
+  the unchecked state is one line under the Forms heading. Search lists forms that miss a typed size or
+  limit under "Other forms", after the row that makes exactly what was typed. Before a file, the band
+  shows no gauge. "Your recent forms" (names and dates only, in `localStorage`) is drawn by a few lines of
   plain script, never React.
-- **Tool page: one work slot.** The task sentence, the limits-only gauge and the drop area sit in one
-  card; after a file it becomes preview plus result in the same card.
-- **Kit (form page).** One slot per upload, side by side from 768px: header with status glyph and
-  word (on the band when ready), the shape at true proportion, gauge, rule line, "Rule not checked
-  yet" when unchecked. One summary below: checklist, the not-checked note with "Report a different
-  rule", and "Download all" (a store-only .zip, `lib/zip.ts`) when the form has more than one upload.
+- **Tool page: one work slot.** The task sentence and the drop area sit in one card (the limit is
+  text; no gauge before a file); after a file it becomes preview plus result in the same card. When the
+  tool also made the image narrower to reach the limit, the result says so.
+- **Kit (form page).** H1 "{name} {kinds} size". One slot per upload, side by side from 768px: header
+  with status glyph and word (on the band when it fits; "Meets our rule" while the rule is unchecked,
+  "Ready" once checked), the shape at true proportion, then the result checks, the rule line, and
+  "Rule not checked yet. Check your notice." once per upload. "Where this rule comes from" is a closed
+  disclosure at the foot of each slot (source, "Report a different rule"). The next slot's button is
+  filled, the others outlined; per-slot Download is outlined when "Download all" exists. On phones a
+  ready slot folds to one row (figure, status, download icon, chevron) once another slot is being
+  worked on. One summary below: checklist with "n of m files ready", the not-checked note once, and
+  "Download all" (a store-only .zip, `lib/zip.ts`) only when a file is ready. Preset `notes` are never
+  rendered.
 - **Phone action bar** (`ActionBar.tsx`): sticky to the bottom while its tool is on screen, one figure
-  and one verb ("98.7 KB · Download image", "1 of 2 ready · Add signature"). In-slot buttons that
-  repeat its verb are hidden below 768px.
+  and one verb ("98.7 KB · Download image", "1 of 2 ready · Add signature"), the same verb the slot
+  uses. In-slot buttons that repeat its verb are hidden below 768px. Its file action stays a `<label>`
+  (it works before the island loads); keyboard users reach the file input, whose focus ring is drawn on
+  the bar's button (`data-bar-target` / `data-bar-action` in global.css). `scroll-padding-bottom` below
+  768px keeps focus clear of the bar.
+- **Before the island loads.** A tap on a button only starts the load, so `load-island.ts` holds it and
+  replays it once the island is ready. A link to `/compress-image#custom` opens the width and height
+  fields and focuses Width without waiting for the code.
 
 ## Copy
 
-Plain words for someone filling in a form on a phone, maybe in a second language. Buttons start
+Plain words for someone filling in a form on a phone, maybe in a second language. Visible formats say
+"JPG". "Upload" is only a verb about sending files; a count of files says "files". Buttons start
 with a verb and name the thing ("Download image"). Numbers over adjectives ("Too big: 61 KB.
 Your limit is 20 KB."). Say "size rule", never "spec". Privacy as checkable facts ("Your files
 stay on this device"), never "secure". Never promise acceptance: "Meets the size rule we have.
