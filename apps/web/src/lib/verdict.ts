@@ -22,7 +22,7 @@ export function formatVerdict(bytes: number, limits: Limits): string {
     const aim = trimKb(formatFigureKb(maxBytes, true));
     return Number(fig) > maxKb
       ? `Too big: ${fig} KB. Your limit is ${maxKb} KB.`
-      : `Too big: ${fig} KB. We aim for ${aim} KB or less, just under your ${maxKb} KB limit, so the form accepts it.`;
+      : `Too big: ${fig} KB. We aim for ${aim} KB or less, just under your ${maxKb} KB limit, so rounding can't push it over.`;
   }
   if (minBytes !== undefined && bytes < minBytes) {
     const fig = formatFigureKb(bytes, true);
@@ -30,7 +30,7 @@ export function formatVerdict(bytes: number, limits: Limits): string {
     const aim = trimKb(formatFigureKb(minBytes, false));
     return Number(fig) < minKb
       ? `Too small: ${fig} KB. The smallest allowed is ${minKb} KB.`
-      : `Too small: ${fig} KB. We aim for ${aim} KB or more, just over your ${minKb} KB minimum, so the form accepts it.`;
+      : `Too small: ${fig} KB. We aim for ${aim} KB or more, just over your ${minKb} KB minimum, so rounding can't take it under.`;
   }
   const fig = formatFigureKb(bytes, true);
   return minBytes === undefined
