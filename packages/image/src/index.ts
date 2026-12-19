@@ -77,10 +77,15 @@ export interface ImageWorkerOptions {
   timeoutMs?: number;
   /** How long a cancelled job's worker gets to stop before it's killed. */
   cancelGraceMs?: number;
+  /** How long an idle worker lives after the last job. */
+  idleMs?: number;
 }
 
-/** WASM/canvas heap never shrinks, so an idle worker is terminated to give memory back. */
-const IDLE_MS = 30_000;
+/**
+ * WASM/canvas heap never shrinks, so an idle worker is terminated to give memory back: after this
+ * long, and at once when the page is hidden or going away (a new job just starts a fresh worker).
+ */
+const IDLE_MS = 5_000;
 const TIMEOUT_MS = 60_000;
 const CANCEL_GRACE_MS = 5_000;
 
@@ -115,7 +120,11 @@ const toImageError = (err: unknown) =>
 export function createImageWorker(
   options: ImageWorkerOptions = {},
 ): ImageWorker {
-  const { timeoutMs = TIMEOUT_MS, cancelGraceMs = CANCEL_GRACE_MS } = options;
+  const {
+    timeoutMs = TIMEOUT_MS,
+    cancelGraceMs = CANCEL_GRACE_MS,
+    idleMs = IDLE_MS,
+  } = options;
   const spawnWorker =
     options.spawnWorker ??
     (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined"
@@ -129,12 +138,26 @@ export function createImageWorker(
   const queue: Job[] = [];
   let nextId = 1;
 
-  const stop = () => {
+  const isHidden = () => globalThis.document?.visibilityState === "hidden";
+  /** Page hidden or leaving: free the worker unless a job is using it. */
+  const onLeave = () => {
+    if (!running && worker) stop();
+  };
+  const onVisibility = () => {
+    if (isHidden()) onLeave();
+  };
+
+  function stop() {
     clearTimeout(idle);
     clearTimeout(watchdog);
     worker?.terminate();
     worker = undefined;
-  };
+    globalThis.removeEventListener?.("pagehide", onLeave);
+    globalThis.document?.removeEventListener?.(
+      "visibilitychange",
+      onVisibility,
+    );
+  }
 
   /** Settles `job` if it still holds the slot, then starts the next one. */
   const finish = (job: Job, settle: (job: Job) => void) => {
@@ -158,6 +181,8 @@ export function createImageWorker(
 
   const spawn = () => {
     const w = spawnWorker!();
+    globalThis.addEventListener?.("pagehide", onLeave);
+    globalThis.document?.addEventListener?.("visibilitychange", onVisibility);
     w.onmessage = ({ data: msg }: MessageEvent<WorkerResponse>) => {
       const job = running;
       if (msg.id !== job?.id) return;
@@ -205,7 +230,10 @@ export function createImageWorker(
     clearTimeout(idle);
     const job = queue.shift();
     if (!job) {
-      if (worker) idle = setTimeout(stop, IDLE_MS);
+      if (worker) {
+        if (isHidden()) stop();
+        else idle = setTimeout(stop, idleMs);
+      }
       return;
     }
     running = job;
