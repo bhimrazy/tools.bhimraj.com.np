@@ -286,6 +286,8 @@ function KitSlot({
   });
   const { phase, original, result, failure, cropChanged } = job;
   applyCrop.current[upload] = job.applyCrop;
+  // Report on change only; the callback identity may change every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => onCropChanged(cropChanged), [cropChanged]);
   const Icon = KIND_ICON[kind];
   const noun = lower(label);
