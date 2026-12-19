@@ -8,7 +8,13 @@ test("pages, the 404 page and assets carry vercel.json's security headers", asyn
 }) => {
   const home = await request.get("/");
   const asset = home.text().then((html) => html.match(/\/_astro\/[^"]+/)![0]);
-  for (const path of ["/", "/compress-image", "/no-such-page", await asset]) {
+  for (const path of [
+    "/",
+    "/compress-image",
+    "/forms/np/psc/lok-sewa-application",
+    "/no-such-page",
+    await asset,
+  ]) {
     const res = await request.get(path);
     for (const h of all)
       expect(res.headers()[h.key.toLowerCase()]).toBe(h.value);
