@@ -120,6 +120,9 @@ jobs:
           WANT_KILL: ${{ inputs.kill_service_worker && '1' || '' }}
         run: |
           out=.vercel/output/static
+          for f in sw.js sw-kill.js; do
+            [ -s "$out/$f" ] || { echo "::error::$f is missing from the build output."; exit 1; }
+          done
           if cmp -s "$out/sw.js" "$out/sw-kill.js"; then built=1; else built=""; fi
           [ "$built" = "$WANT_KILL" ] || { echo "::error::The built service worker doesn't match the kill_service_worker input."; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

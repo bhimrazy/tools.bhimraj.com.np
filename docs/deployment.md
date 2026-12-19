@@ -36,9 +36,11 @@ by promoting the previous deployment if that is enough; otherwise deploy the kil
    browsers at their next visit.
 2. Check: `curl -s https://<host>/sw.js` is the short worker with no `fetch` listener, and a browser
    that had the old worker shows no worker and no `tools-shell-*` cache in DevTools → Application.
-3. The pages still register `/sw.js` after a kill, which re-runs the kill worker once per visit. Fix
-   the worker and run **Vercel Production** again without the input, or remove `registerServiceWorker`
-   in `src/islands/pwa.ts`.
+3. The kill lasts only until the next normal deploy ships: any push to `main` that deploys without
+   the input puts the normal worker back. Until the fix lands, run **Vercel Production** with the
+   input on after each such deploy. The pages still register `/sw.js`, which re-runs the kill worker
+   once per visit. When the worker is fixed, run **Vercel Production** without the input, or remove
+   `registerServiceWorker` in `src/islands/pwa.ts`.
 
 `e2e/sw.e2e.ts` covers the kill worker (`/sw-kill.js` holds the same code).
 
