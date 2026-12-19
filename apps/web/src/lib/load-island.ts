@@ -1,3 +1,4 @@
+import { purgeHandoff } from "./handoff";
 import { setPendingFile } from "./pending-file";
 
 /** The file input a drop or paste on `target` is meant for: its slot's, else the island's first. */
@@ -28,6 +29,7 @@ export function loadIslandOnUse(
   name: string,
   load: () => Promise<{ hydrate(el: HTMLElement): void }>,
 ) {
+  void purgeHandoff();
   const islands = [
     ...document.querySelectorAll<HTMLElement>(`[data-island="${name}"]`),
   ];
