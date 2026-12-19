@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readImageSize } from "./image-size";
+import { readImageArea, readImageSize } from "./image-size";
 
 const u16 = (n: number) => [n >> 8, n & 0xff];
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -174,8 +174,40 @@ test("WebP size from VP8, VP8L and VP8X", () => {
 
 test("unknown or truncated headers give undefined", () => {
   expect(readImageSize(new Uint8Array([]))).toBeUndefined();
-  expect(
-    readImageSize(new Uint8Array(ascii("GIF89a\x01\x00\x01\x00"))),
-  ).toBeUndefined();
+  expect(readImageSize(new Uint8Array(ascii("GIF89a\x01")))).toBeUndefined();
   expect(readImageSize(jpeg(4000, 3000).subarray(0, 24))).toBeUndefined();
+});
+
+test("GIF and BMP sizes", () => {
+  const gif = new Uint8Array([...ascii("GIF89a"), 0x10, 0x27, 0x20, 0x4e]);
+  expect(readImageSize(gif)).toEqual({ width: 10000, height: 20000 });
+  const bmp = new Uint8Array(26);
+  bmp.set(ascii("BM"));
+  const v = new DataView(bmp.buffer);
+  v.setUint32(14, 40, true);
+  v.setInt32(18, 17000, true);
+  v.setInt32(22, -17000, true); // top-down
+  expect(readImageSize(bmp)).toEqual({ width: 17000, height: 17000 });
+});
+
+test("a damaged EXIF block keeps the JPEG size", () => {
+  const bad = jpeg(60000, 60000, 1);
+  const at = bad.findIndex((_, i) => bad[i] === 0xff && bad[i + 1] === 0xe1);
+  // Claim 65535 IFD entries: the walk runs past the buffer.
+  new DataView(bad.buffer).setUint16(at + 10 + 8, 0xffff);
+  expect(readImageSize(bad)).toEqual({ width: 60000, height: 60000 });
+});
+
+test("readImageArea covers WebP with EXIF and AVIF", () => {
+  const vp8x = riff("VP8X", [0x08, 0, 0, 0, 0x9f, 0x0f, 0, 0xb7, 0x0b, 0]);
+  expect(readImageArea(vp8x)).toBe(4000 * 3000);
+  const avif = new Uint8Array(64);
+  avif.set(ascii("ftypavif"), 4);
+  avif.set(ascii("ispe"), 30);
+  const v = new DataView(avif.buffer);
+  v.setUint32(38, 20000);
+  v.setUint32(42, 20000);
+  expect(readImageArea(avif)).toBe(400_000_000);
+  expect(readImageArea(jpeg(4000, 3000))).toBe(12_000_000);
+  expect(readImageArea(new Uint8Array(ascii("not an image")))).toBeUndefined();
 });

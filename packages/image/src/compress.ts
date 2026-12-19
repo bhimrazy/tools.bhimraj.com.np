@@ -11,7 +11,7 @@ import {
   type Rect,
 } from "./layout";
 import { padJpeg } from "./pad";
-import { readImageSize } from "./image-size";
+import { readImageArea, readImageSize } from "./image-size";
 import { searchEncoding } from "./encode-search";
 
 /** 1 GiB as RGBA: no phone browser decodes this, so fail fast instead of crashing the tab. */
@@ -104,7 +104,11 @@ async function crop(
 async function decode(file: Blob, budget: number): Promise<ImageBitmap> {
   const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
   const size = readImageSize(head);
-  if (size && size.width * size.height > MAX_SOURCE_PIXELS)
+  // Fail closed: a size we can't read could be any size, and decoding it could exhaust memory.
+  const area = size ? size.width * size.height : readImageArea(head);
+  if (area === undefined)
+    throw new ImageError("decode_failed", "This image's size can't be read");
+  if (area > MAX_SOURCE_PIXELS)
     throw new ImageError("too_many_pixels", "This image has too many pixels");
   const capped =
     size && size.width * size.height > budget
@@ -127,7 +131,7 @@ async function decode(file: Blob, budget: number): Promise<ImageBitmap> {
       cause: err,
     });
   }
-  // Unknown header, or a browser that ignored the resize options.
+  // Size known only as a pixel count, or a browser that ignored the resize options.
   const within = capSize(bitmap.width, bitmap.height, budget);
   if (within.width === bitmap.width && within.height === bitmap.height)
     return bitmap;

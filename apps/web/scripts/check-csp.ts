@@ -1,17 +1,10 @@
 /// <reference types="bun" />
-// Fails if vercel.json's CSP for every path loosens a directive the privacy promise depends on,
+// Fails if vercel.json's headers or routing differ from the policy allowed in csp-policy.ts,
 // or if built HTML has anything that policy blocks: inline <script>/<style>, style=""
 // attributes, on* handlers or javascript: URLs.
 import vercel from "../vercel.json";
+import { checkVercelConfig } from "./csp-policy";
 
-const REQUIRED = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-];
 const rules: [string, RegExp][] = [
   ["inline <script>", /<script(?![^>]*\bsrc=)[^>]*>/gi],
   ["inline <style>", /<style[\s>]/gi],
@@ -24,15 +17,7 @@ const dist = new URL("../dist/", import.meta.url).pathname;
 const files: string[] = [];
 for await (const f of new Bun.Glob("**/*.html").scan(dist)) files.push(f);
 const problems: string[] = [];
-const csp = vercel.headers
-  .find((r) => r.source === "/(.*)")
-  ?.headers.find((h) => h.key === "Content-Security-Policy")?.value;
-const directives = new Set(csp?.split(";").map((d) => d.trim()));
-if (!csp) problems.push('vercel.json: no Content-Security-Policy on "/(.*)"');
-for (const d of REQUIRED) {
-  if (csp && !directives.has(d))
-    problems.push(`vercel.json CSP: missing "${d}"`);
-}
+problems.push(...checkVercelConfig(vercel));
 for (const f of files) {
   const html = await Bun.file(dist + f).text();
   for (const [name, re] of rules) {
