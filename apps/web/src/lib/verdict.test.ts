@@ -25,7 +25,7 @@ test("over the limit by a clear margin compares with the limit", () => {
 
 test("over the safe target but under the stated limit explains the margin", () => {
   expect(formatVerdict(99_500, max100)).toBe(
-    "Too big: 99.5 KB. We aim for 99 KB or less, just under your 100 KB limit, so the form accepts it.",
+    "Too big: 99.5 KB. We aim for 99 KB or less, just under your 100 KB limit, so rounding can't push it over.",
   );
 });
 
@@ -34,7 +34,7 @@ test("under the minimum, clearly or within the margin", () => {
     "Too small: 8.0 KB. The smallest allowed is 10 KB.",
   );
   expect(formatVerdict(10_200, window10to200)).toBe(
-    "Too small: 10.2 KB. We aim for 10.4 KB or more, just over your 10 KB minimum, so the form accepts it.",
+    "Too small: 10.2 KB. We aim for 10.4 KB or more, just over your 10 KB minimum, so rounding can't take it under.",
   );
 });
 
