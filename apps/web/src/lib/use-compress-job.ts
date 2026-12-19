@@ -3,7 +3,7 @@ import {
   ImageError,
   type ImageWorker,
 } from "@tools/image";
-import { KB, type SizeRule } from "@tools/presets";
+import type { SizeRule } from "@tools/presets";
 import {
   type ChangeEvent,
   type DragEvent,
@@ -13,6 +13,7 @@ import {
 } from "react";
 import { clearHandoffUrl, isHandoffUrl, takeHandoff } from "./handoff";
 import { markIslandReady, takePendingFile } from "./pending-file";
+import { formatFigureKb } from "./units";
 
 export interface Original {
   name: string;
@@ -217,7 +218,7 @@ export function useCompressJob({
       if (ctrl.signal.aborted) return;
 
       const ext = out.format === "image/webp" ? "webp" : "jpg";
-      const filename = `${toStem(next.name)}-${out.width}x${out.height}-${Math.round(out.bytes / KB)}kb.${ext}`;
+      const filename = `${toStem(next.name)}-${out.width}x${out.height}-${formatFigureKb(out.bytes, out.fitsBytes)}kb.${ext}`;
       setResult({ ...out, url: URL.createObjectURL(out.blob), filename });
       setPhase("done");
       requestAnimationFrame(() => resultHeading.current?.focus());

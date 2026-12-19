@@ -9,8 +9,9 @@ import {
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 export const countryName = (code: string) => regions.of(code) ?? code;
 
+/** Visible format names: JPG, as notices and file names say it. */
 export const FORMAT_LABEL: Record<OutputFormat, string> = {
-  "image/jpeg": "JPEG (.jpg)",
+  "image/jpeg": "JPG",
   "image/webp": "WebP",
 };
 

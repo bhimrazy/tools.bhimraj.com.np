@@ -5,6 +5,8 @@ import {
   type UploadKind,
 } from "@tools/presets";
 import Check from "lucide-react/icons/check";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import ChevronRight from "lucide-react/icons/chevron-right";
 import Circle from "lucide-react/icons/circle";
 import Download from "lucide-react/icons/download";
 import ScanLine from "lucide-react/icons/scan-line";
@@ -23,6 +25,7 @@ import { FitsGauge } from "./brand/FitsGauge";
 import { SilhouetteFrame } from "./brand/Silhouette";
 import { StatusGlyph } from "./brand/StatusGlyph";
 import { ResultBand } from "./ResultBand";
+import { ResultChecks } from "./ResultChecks";
 
 export interface KitUpload {
   /** Slug; the slot's section id. */
@@ -33,42 +36,53 @@ export interface KitUpload {
   rule: SizeRule;
   /** e.g. "300 × 350 px · 10–200 KB · JPG · white background" */
   ruleText: string;
-  verified: boolean;
+  source: { url: string; label: string } | null;
+  /** "14 Oct 2026" when the rule was checked against `source`; null when it was not. */
+  checkedOn: string | null;
+  /** Where to report that this upload's rule is different. */
+  reportUrl: string;
 }
 
 export interface FormKitProps {
   /** Form slug; makes the island's id prefix unique. */
   id: string;
   path: string;
-  formTitle: string;
+  /** The form's one short name, e.g. "Lok Sewa". */
+  formName: string;
   uploads: KitUpload[];
   reportUrl: string;
-  /** Where unchecked figures came from, in a few words. */
+  /** The form's source, as its preset names it. */
   sourceLabel: string | null;
 }
 
 const KIND_ICON = { photo: SquareUser, signature: Signature, scan: ScanLine };
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+export const REPORT_HINT = "on GitHub, free account needed";
 
 /** A form's kit: one slot per upload, side by side on desktop, and one summary with Download all. */
 export function FormKit({
   path,
-  formTitle,
+  formName,
   uploads,
   reportUrl,
   sourceLabel,
 }: FormKitProps) {
   const [results, setResults] = useState<Record<string, JobResult | null>>({});
   const [zipUrl, setZipUrl] = useState<string | null>(null);
+  // Phone: ready slots fold to one row, except the one worked on last or one opened by hand.
+  const [latest, setLatest] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const ready = uploads.filter((u) => results[u.upload]?.fitsBytes);
   const next = uploads.find((u) => !results[u.upload]?.fitsBytes);
-  const unverified = uploads.some((u) => !u.verified);
+  const unverified = uploads.some((u) => !u.checkedOn);
   const many = uploads.length > 1;
   const zipName = `${path.split("/").pop()}.zip`;
 
   const onResult = (upload: string) => (r: JobResult | null) => {
     setResults((prev) => ({ ...prev, [upload]: r }));
-    if (r?.fitsBytes) recordRecentForm(path, formTitle);
+    setLatest(upload);
+    if (!r) setOpened((prev) => ({ ...prev, [upload]: false }));
+    if (r?.fitsBytes) recordRecentForm(path, formName);
   };
 
   // Download all: one .zip of the ready files, rebuilt whenever one changes.
@@ -111,8 +125,16 @@ export function FormKit({
     </a>
   );
 
+  const single = many ? undefined : results[uploads[0]!.upload];
+  // Short enough for the phone bar; "our rule" until the rule is checked (copy deck).
+  const rule = unverified ? "our rule" : "the size rule";
+  const meets =
+    ready.length === 1
+      ? `Meets ${rule}`
+      : `${ready.length === 2 ? "Both" : "All"} meet ${rule}`;
+
   return (
-    <div className="grid gap-4 md:gap-5">
+    <div className="grid gap-4 md:gap-5" data-kit>
       <div
         className={cn(
           "grid items-start gap-3 md:gap-4",
@@ -121,14 +143,25 @@ export function FormKit({
           !many && "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]",
         )}
       >
-        {uploads.map((u) => (
-          <KitSlot
-            key={u.upload}
-            slot={u}
-            single={!many}
-            onResult={onResult(u.upload)}
-          />
-        ))}
+        {uploads.map((u) => {
+          const canFold = Boolean(
+            results[u.upload]?.fitsBytes && latest !== u.upload,
+          );
+          return (
+            <KitSlot
+              key={u.upload}
+              slot={u}
+              single={!many}
+              isNext={next?.upload === u.upload}
+              canFold={canFold}
+              folded={canFold && !opened[u.upload]}
+              onToggle={() =>
+                setOpened((prev) => ({ ...prev, [u.upload]: !prev[u.upload] }))
+              }
+              onResult={onResult(u.upload)}
+            />
+          );
+        })}
         {!many && (
           <KitSummary
             uploads={uploads}
@@ -151,29 +184,41 @@ export function FormKit({
       )}
 
       <ActionBar
-        glyph={next ? (ready.length ? "work" : "idle") : "fits"}
-        figure={`${ready.length} of ${uploads.length} ready`}
-        caption={
-          next ? `Next: ${lower(next.label)}` : "Every file meets its size rule"
+        glyph={next ? "idle" : "fits"}
+        figure={
+          many
+            ? `${ready.length} of ${uploads.length} ready`
+            : single?.fitsBytes
+              ? `${formatFigureKb(single.bytes, true)} KB`
+              : `No ${lower(uploads[0]!.label)} yet`
         }
+        caption={next ? `Next: ${lower(next.label)}` : meets}
       >
         {next ? (
+          // A label, so it opens the picker before the island's code has loaded. Keyboard users
+          // reach the file input itself; its focus ring is drawn here (global.css, data-bar-action).
           <label
             htmlFor={`${next.upload}-file`}
+            data-bar-action
             className={cn(buttonVariants(), "cursor-pointer")}
           >
             Add {lower(next.label)}
           </label>
-        ) : many && downloadAll ? (
-          <a className={cn(buttonVariants())} href={zipUrl!} download={zipName}>
+        ) : many && zipUrl ? (
+          <a className={cn(buttonVariants())} href={zipUrl} download={zipName}>
             <Download aria-hidden="true" />
             Download all
           </a>
-        ) : (
-          <a className={cn(buttonVariants())} href={`#${uploads[0]!.upload}`}>
-            Go to download
+        ) : single ? (
+          <a
+            className={cn(buttonVariants())}
+            href={single.url}
+            download={single.filename}
+          >
+            <Download aria-hidden="true" />
+            Download {lower(uploads[0]!.label)}
           </a>
-        )}
+        ) : null}
       </ActionBar>
     </div>
   );
@@ -182,14 +227,26 @@ export function FormKit({
 function KitSlot({
   slot,
   single,
+  isNext,
+  canFold,
+  folded,
+  onToggle,
   onResult,
 }: {
   slot: KitUpload;
   single: boolean;
+  /** The phone action bar's button is for this slot. */
+  isNext: boolean;
+  /** Ready, and not the slot worked on last: may fold to one row on phones. */
+  canFold: boolean;
+  folded: boolean;
+  onToggle: () => void;
   onResult: (r: JobResult | null) => void;
 }) {
-  const { upload, kind, label, rule, ruleText, verified } = slot;
+  const { upload, kind, label, rule, ruleText, source, checkedOn } = slot;
   const inputId = `${upload}-file`;
+  const chooseId = `${upload}-choose`;
+  const bodyId = `${upload}-body`;
   const job = useCompressJob({
     inputId,
     target: rule,
@@ -199,7 +256,6 @@ function KitSlot({
   const { phase, original, result, failure } = job;
   const Icon = KIND_ICON[kind];
   const noun = lower(label);
-  const aNoun = `a ${noun}`;
   const pass = result?.fitsBytes ?? false;
   const reading = phase === "working" && !original;
   const lo = rule.minBytes;
@@ -210,7 +266,7 @@ function KitSlot({
   const fig = result ? formatFigureKb(result.bytes, pass) : "";
   const status = result
     ? pass
-      ? { glyph: "fits" as const, word: "Ready" }
+      ? { glyph: "fits" as const, word: checkedOn ? "Ready" : "Meets our rule" }
       : { glyph: "no" as const, word: "Doesn't fit" }
     : phase === "working"
       ? { glyph: "work" as const, word: "Working" }
@@ -218,18 +274,9 @@ function KitSlot({
         ? { glyph: "err" as const, word: "Can't open" }
         : { glyph: "idle" as const, word: "Not added" };
 
-  const choose = (text: string, variant: "default" | "outline" | "link") => (
-    <label
-      htmlFor={inputId}
-      className={cn(
-        buttonVariants({ variant }),
-        "cursor-pointer group-has-[input[type=file]:focus-visible]/slot:outline-2 group-has-[input[type=file]:focus-visible]/slot:outline-offset-2 group-has-[input[type=file]:focus-visible]/slot:outline-ring",
-        variant === "link" && "min-h-11",
-      )}
-    >
-      {text}
-    </label>
-  );
+  // The input is visually hidden, so its keyboard focus is drawn on the label that shows.
+  const focusRing =
+    "group-has-[input[type=file]:focus-visible]/slot:outline-2 group-has-[input[type=file]:focus-visible]/slot:outline-offset-2 group-has-[input[type=file]:focus-visible]/slot:outline-ring";
 
   return (
     <section
@@ -237,7 +284,7 @@ function KitSlot({
       aria-labelledby={`${upload}-heading`}
       ref={job.root}
       data-tool-slot
-      className="group/slot flex scroll-mt-20 flex-col overflow-hidden rounded-xl border border-line bg-card transition-colors hover:border-line-strong/50"
+      className="group/slot relative flex scroll-mt-20 flex-col overflow-hidden rounded-xl border border-line bg-card"
     >
       <input
         ref={job.fileInput}
@@ -246,6 +293,9 @@ function KitSlot({
         className="sr-only"
         type="file"
         accept="image/*"
+        // One name, from the slot's own button; the bar's label would otherwise be read too.
+        aria-labelledby={phase === "working" ? undefined : chooseId}
+        data-bar-target={isNext ? "" : undefined}
         onChange={job.onInput}
       />
       <p className="sr-only" role="status" aria-live="polite">
@@ -259,38 +309,79 @@ function KitSlot({
       </p>
       <header
         className={cn(
-          "flex items-center gap-2 border-b px-4 py-3 transition-colors duration-150 ease-[var(--ease-state)]",
-          pass ? "on-band border-transparent" : "border-line",
+          "flex min-h-14 items-center gap-2.5 px-4 py-2 transition-colors duration-150 ease-[var(--ease-state)]",
+          pass ? "on-band" : "border-b border-line",
         )}
       >
-        <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
-        <h2
-          id={`${upload}-heading`}
-          className="min-w-0 flex-1 text-base font-[650] tracking-[-0.01em]"
-        >
-          {label}
-        </h2>
+        <Icon
+          aria-hidden="true"
+          className="size-5 shrink-0"
+          strokeWidth={1.75}
+        />
+        <div className="grid min-w-0 flex-1">
+          <h2
+            id={`${upload}-heading`}
+            className="text-base font-[650] tracking-[-0.01em]"
+          >
+            {label}
+          </h2>
+          {folded && (
+            <span className="st num font-medium text-on-band-muted md:hidden">
+              {fig} KB · {status.word}
+            </span>
+          )}
+        </div>
         <span
           className={cn(
             "st",
             !pass && !result && "text-muted-foreground",
             result && !pass && "text-status-bad",
+            folded && "max-md:hidden",
           )}
         >
           <StatusGlyph status={status.glyph} />
           {status.word}
         </span>
+        {folded && result && (
+          <a
+            className={cn(
+              buttonVariants({ variant: "outline-band", size: "icon" }),
+              "md:hidden",
+            )}
+            href={result.url}
+            download={result.filename}
+            aria-label={`Download ${noun}`}
+          >
+            <Download aria-hidden="true" />
+          </a>
+        )}
+        {canFold && (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={!folded}
+            aria-controls={bodyId}
+            aria-label={`${label} details`}
+            className="-mr-2 grid size-11 cursor-pointer place-items-center rounded-lg text-on-band hover:bg-on-band/10 md:hidden"
+          >
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-5 transition-transform duration-200",
+                !folded && "rotate-180",
+              )}
+              strokeWidth={2}
+            />
+          </button>
+        )}
       </header>
 
       <div
-        className={cn(
-          "relative grid h-[168px] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line p-4 transition-colors md:h-[212px]",
-          job.dragging ? "bg-sunk" : "bg-paper",
-        )}
-        {...job.dropHandlers}
+        id={bodyId}
+        className={cn("flex flex-1 flex-col", folded && "max-md:hidden")}
       >
         {original ? (
-          <>
+          <div className="relative grid h-[176px] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line bg-paper p-4 md:h-[212px]">
             <img
               src={result?.url ?? original.url}
               alt={
@@ -305,128 +396,203 @@ function KitSlot({
                 Working on this device
               </span>
             )}
-          </>
-        ) : rule.width && rule.height ? (
-          <SilhouetteFrame
-            width={rule.width}
-            height={rule.height}
-            className="h-full w-full"
-          />
-        ) : null}
-      </div>
-
-      {phase === "done" && result && original ? (
-        <ResultBand
-          id={`${upload}-result-heading`}
-          headingRef={job.resultHeading}
-          result={result}
-          rule={rule}
-          originalBytes={original.bytes}
-          small
-        />
-      ) : null}
-
-      <div className="grid flex-1 content-start gap-3 p-4">
-        {phase !== "done" && (
-          <FitsGauge
-            lo={lo}
-            hi={rule.maxBytes}
-            at={phase === "working" && original ? original.bytes : undefined}
-            state={phase === "working" && original ? "pending" : "empty"}
-            label={
-              phase === "working" && original
-                ? `Now ${formatFileSize(original.bytes)}. Your limit is ${limitText}.`
-                : `No ${noun} yet. Your limit is ${limitText}.`
-            }
-            loText={lo ? `${minBytesToKb(lo)} KB` : undefined}
-            hiText={`${maxKb} KB`}
-          />
-        )}
-        <p className="num text-[13px] text-ink-2" translate="no">
-          {ruleText}
-        </p>
-        {!verified && (
-          <p className="flex items-start gap-2 text-[13px] text-ink-2">
-            <StatusGlyph
-              status="unv"
-              className="mt-px size-4 shrink-0 text-status-warn"
-            />
-            Rule not checked yet. Check your notice.
-          </p>
-        )}
-
-        {phase === "error" && failure && (
-          <div
-            role="alert"
-            className="flex gap-2.5 rounded-lg bg-status-bad-soft p-3"
-          >
-            <StatusGlyph
-              status="err"
-              className="mt-0.5 size-5 shrink-0 text-status-bad"
-            />
-            <div className="grid gap-0.5">
-              <h3 className="text-[15px] font-[650]">{failure.title}</h3>
-              <p className="text-sm text-ink-2">{failure.message}</p>
-            </div>
-          </div>
-        )}
-
-        {result && !pass && (
-          <p className="text-sm text-ink-2">
-            Fix: crop your {noun} closer, or save it smaller, then add it again.
-          </p>
-        )}
-
-        {phase === "working" ? (
-          <Button
-            variant="outline"
-            className="justify-self-start"
-            onClick={job.cancel}
-          >
-            Cancel
-          </Button>
-        ) : result ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <a
-              className={cn(
-                pass
-                  ? buttonVariants()
-                  : "inline-flex min-h-11 items-center gap-2 text-sm font-[550] underline",
-              )}
-              href={result.url}
-              download={result.filename}
-            >
-              <Download
-                aria-hidden="true"
-                className={pass ? undefined : "size-4"}
-              />
-              {pass ? `Download ${noun}` : `Download the ${fig} KB file anyway`}
-            </a>
-            {choose(`Choose another ${noun}`, "link")}
           </div>
         ) : (
-          <div className="grid gap-2">
-            <div className="hidden md:block">
-              {choose(
-                phase === "error"
-                  ? `Choose another ${noun}`
-                  : `Choose ${aNoun}`,
-                "default",
-              )}
-            </div>
-            <div className="md:hidden">
-              {choose(
-                phase === "error"
-                  ? `Choose another ${noun}`
-                  : `Choose ${aNoun}`,
-                "outline",
-              )}
-            </div>
-            <p className="text-[13px] text-muted-foreground">
-              Or drop it on the shape above, or paste it.
-            </p>
-          </div>
+          // The shape is a target too: tap it to choose, or drop a file on it.
+          <label
+            htmlFor={inputId}
+            className={cn(
+              "grid h-[148px] cursor-pointer grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center border-b border-line p-4 transition-colors hover:bg-sunk/50 md:h-[212px]",
+              job.dragging ? "bg-sunk" : "bg-paper",
+            )}
+            {...job.dropHandlers}
+          >
+            {rule.width && rule.height ? (
+              <SilhouetteFrame
+                width={rule.width}
+                height={rule.height}
+                className="h-full w-full"
+              />
+            ) : null}
+          </label>
         )}
+
+        {phase === "done" && result && original ? (
+          <ResultBand
+            id={`${upload}-result-heading`}
+            headingRef={job.resultHeading}
+            result={result}
+            rule={rule}
+            originalBytes={original.bytes}
+            small
+          />
+        ) : null}
+
+        <div className="grid flex-1 content-start gap-3 p-4">
+          {phase === "working" && original && (
+            <FitsGauge
+              lo={lo}
+              hi={rule.maxBytes}
+              at={original.bytes}
+              state="pending"
+              label={`Now ${formatFileSize(original.bytes)}. Your limit is ${limitText}.`}
+              loText={lo ? `${minBytesToKb(lo)} KB` : undefined}
+              hiText={`${maxKb} KB`}
+            />
+          )}
+          {phase === "done" && result && (
+            <ResultChecks result={result} rule={rule} />
+          )}
+          <p className="text-[13px] text-ink-2">
+            <span className="text-muted-foreground">Size rule: </span>
+            <span className="num" translate="no">
+              {ruleText}
+            </span>
+          </p>
+          {checkedOn ? (
+            <p className="text-[13px] text-muted-foreground">
+              Checked {checkedOn} against the official notice.
+            </p>
+          ) : (
+            <p className="flex items-start gap-2 text-[13px] text-ink-2">
+              <StatusGlyph
+                status="unv"
+                className="mt-px size-4 shrink-0 text-status-warn"
+              />
+              Rule not checked yet. Check your notice.
+            </p>
+          )}
+
+          {phase === "error" && failure && (
+            <div
+              role="alert"
+              className="flex gap-2.5 rounded-lg bg-status-bad-soft p-3"
+            >
+              <StatusGlyph
+                status="err"
+                className="mt-0.5 size-5 shrink-0 text-status-bad"
+              />
+              <div className="grid gap-0.5">
+                <h3 className="text-[15px] font-[650]">{failure.title}</h3>
+                <p className="text-sm text-ink-2">{failure.message}</p>
+              </div>
+            </div>
+          )}
+
+          {result && !pass && (
+            <p className="text-sm text-ink-2">
+              Fix: crop your {noun} closer, or save it smaller, then add it
+              again.
+            </p>
+          )}
+
+          {phase === "working" ? (
+            <Button
+              variant="outline"
+              className="justify-self-start"
+              onClick={job.cancel}
+            >
+              Cancel
+            </Button>
+          ) : result ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {pass ? (
+                <a
+                  className={cn(
+                    buttonVariants({ variant: single ? "default" : "outline" }),
+                    // On phones the bar holds this verb for a one-file form.
+                    single && "max-md:hidden",
+                  )}
+                  href={result.url}
+                  download={result.filename}
+                >
+                  <Download aria-hidden="true" />
+                  Download {noun}
+                </a>
+              ) : (
+                <a
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-[550] underline"
+                  href={result.url}
+                  download={result.filename}
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  Download the {fig} KB file anyway
+                </a>
+              )}
+              <label
+                id={chooseId}
+                htmlFor={inputId}
+                className={cn(
+                  buttonVariants({ variant: "link" }),
+                  "min-h-11 cursor-pointer",
+                  focusRing,
+                )}
+              >
+                Use another {noun}
+              </label>
+            </div>
+          ) : (
+            <div className="grid justify-items-start gap-2">
+              <label
+                id={chooseId}
+                htmlFor={inputId}
+                className={cn(
+                  buttonVariants({ variant: isNext ? "default" : "outline" }),
+                  "cursor-pointer",
+                  focusRing,
+                  // On phones the action bar holds this verb.
+                  isNext && "max-md:hidden",
+                )}
+              >
+                Add {noun}
+              </label>
+              <p className="text-[13px] text-muted-foreground">
+                {rule.fit === "cover"
+                  ? "We crop it from the centre to this shape."
+                  : "We fit it on a white background, so nothing is cut off."}
+                <span className="max-md:hidden">
+                  {" "}
+                  You can also drop or paste it.
+                </span>
+              </p>
+            </div>
+          )}
+
+          <details className="group/src -mx-4 mt-1 -mb-4 border-t border-line px-4">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[13px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 transition-transform group-open/src:rotate-90"
+                strokeWidth={2}
+              />
+              Where this rule comes from
+            </summary>
+            <div className="grid gap-1 pb-2 pl-[22px] text-[13px] text-ink-2">
+              <p>
+                {source ? (
+                  <>
+                    Source:{" "}
+                    <a href={source.url} rel="noopener noreferrer external">
+                      {source.label}
+                    </a>
+                  </>
+                ) : (
+                  "We have not found an official source for this rule yet."
+                )}
+              </p>
+              <p>
+                <a
+                  href={slot.reportUrl}
+                  rel="noopener noreferrer external"
+                  className="inline-flex min-h-11 items-center"
+                >
+                  Report a different rule
+                </a>{" "}
+                <span className="text-muted-foreground">({REPORT_HINT})</span>
+              </p>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
   );
@@ -448,41 +614,33 @@ function KitSummary({
   download?: React.ReactNode;
 }) {
   const readyCount = uploads.filter((u) => results[u.upload]?.fitsBytes).length;
+  const withDownload = Boolean(download);
   return (
     <section
       aria-labelledby="kit-summary-heading"
       className={cn(
-        "grid gap-5 rounded-xl border border-line bg-card p-4 md:p-5",
+        "grid gap-4 rounded-xl border border-line bg-card p-4 md:p-5",
         download !== undefined &&
-          "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)] md:gap-6",
+          (withDownload
+            ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)] md:gap-6"
+            : unverified &&
+              "md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] md:gap-6"),
       )}
     >
-      <div className="grid content-start gap-2.5">
-        <div className="flex items-center justify-between gap-3">
+      <div className="grid content-start gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 id="kit-summary-heading" className="t-h3">
             Before you submit the form
           </h2>
-          <span className="flex gap-1" aria-hidden="true">
-            {uploads.map((u) => (
-              <i
-                key={u.upload}
-                className={cn(
-                  "h-2 w-[18px] rounded-[2px] transition-colors duration-150",
-                  results[u.upload]?.fitsBytes
-                    ? "bg-ink"
-                    : "bg-line shadow-[inset_0_0_0_1px_var(--color-line-strong)]",
-                )}
-              />
-            ))}
-          </span>
+          <p className="num text-[13px] font-semibold text-muted-foreground">
+            {readyCount} of {uploads.length}{" "}
+            {uploads.length === 1 ? "file" : "files"} ready
+          </p>
         </div>
-        <p className="num text-[13px] font-semibold text-ink-2">
-          {readyCount} of {uploads.length}{" "}
-          {uploads.length === 1 ? "file" : "files"} ready
-        </p>
         <ul className="grid gap-1.5 text-sm">
           {uploads.map((u) => {
-            const ok = results[u.upload]?.fitsBytes;
+            const r = results[u.upload];
+            const ok = r?.fitsBytes;
             return (
               <li key={u.upload} className="flex items-start gap-2">
                 {ok ? (
@@ -499,19 +657,18 @@ function KitSummary({
                   />
                 )}
                 <span className={ok ? "" : "text-ink-2"}>
-                  {u.label} {ok ? "meets the size rule" : "is not added yet"}
+                  {u.label}{" "}
+                  {ok
+                    ? u.checkedOn
+                      ? "meets the size rule"
+                      : "meets the rule we have"
+                    : r
+                      ? "doesn't meet the rule yet"
+                      : "is not added yet"}
                 </span>
               </li>
             );
           })}
-          <li className="flex items-start gap-2 text-ink-2">
-            <Circle
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-              strokeWidth={2}
-            />
-            Check the rule in your notice
-          </li>
         </ul>
       </div>
       {unverified && (
@@ -520,29 +677,29 @@ function KitSummary({
             status="unv"
             className="mt-px size-5 shrink-0 text-status-warn"
           />
-          <p>
-            <b>Not checked yet.</b> Meets the size rule we have. These figures
-            come from{" "}
-            {sourceLabel ? lower(sourceLabel) : "no source we could confirm"},
-            and we have not checked them against an official notice. Check your
-            notice before you submit.{" "}
-            <a
-              href={reportUrl}
-              rel="noopener noreferrer external"
-              className="font-[550]"
-            >
-              Report a different rule
-            </a>
-          </p>
+          <div className="grid gap-1.5">
+            <p>
+              <b className="font-semibold">Not checked yet.</b> We have not
+              checked these size rules against an official notice. Check your
+              notice before you submit.
+            </p>
+            <p className="text-ink-2">
+              {sourceLabel
+                ? `Source: ${sourceLabel}.`
+                : "We have not found an official source for these figures yet."}
+            </p>
+            <p className="text-ink-2">
+              <a href={reportUrl} rel="noopener noreferrer external">
+                Report a different rule
+              </a>{" "}
+              <span className="text-muted-foreground">({REPORT_HINT})</span>
+            </p>
+          </div>
         </div>
       )}
-      {download !== undefined && (
+      {withDownload && (
         <div className="grid content-start gap-2">
-          {download ?? (
-            <p className="rounded-lg border border-dashed border-line-strong p-3.5 text-sm text-ink-2">
-              Download all appears here when a file is ready.
-            </p>
-          )}
+          {download}
           <p className="text-[13px] text-muted-foreground">
             Or download each file from its own slot.
           </p>
