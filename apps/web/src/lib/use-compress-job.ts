@@ -197,9 +197,13 @@ export function useCompressJob({
         const url = URL.createObjectURL(next);
         const dims = await readDimensions(url).catch((cause: unknown) => {
           URL.revokeObjectURL(url);
-          throw new ImageError("decode_failed", `Can't decode ${next.name}`, {
-            cause,
-          });
+          throw new ImageError(
+            "decode_failed",
+            "This file couldn't be decoded",
+            {
+              cause,
+            },
+          );
         });
         if (ctrl.signal.aborted) return URL.revokeObjectURL(url);
         setOriginal({ name: next.name, bytes: next.size, url, ...dims });

@@ -7,13 +7,19 @@ const ascii = (b: Uint8Array, at: number, n: number) =>
   String.fromCharCode(...b.subarray(at, at + n));
 
 /**
- * Reads pixel dimensions from the start of a JPEG, PNG or WebP file without decoding it.
+ * Reads pixel dimensions from the start of a JPEG, PNG, WebP, GIF or BMP file without decoding it.
  * JPEG sizes are as displayed (EXIF orientation applied). Undefined when unknown or truncated.
  */
 export function readImageSize(bytes: Uint8Array): Size | undefined {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   try {
-    return jpeg(bytes, v) ?? png(bytes, v) ?? webp(bytes, v);
+    return (
+      jpeg(bytes, v) ??
+      png(bytes, v) ??
+      webp(bytes, v) ??
+      gif(bytes, v) ??
+      bmp(bytes, v)
+    );
   } catch {
     // DataView reads past the end of a truncated header throw RangeError.
     return undefined;
@@ -38,8 +44,13 @@ function jpeg(b: Uint8Array, v: DataView): Size | undefined {
       continue;
     }
     if (m === 0xda || m === 0xd9) return;
-    if (m === 0xe1 && ascii(b, i + 4, 6) === "Exif\0\0")
-      orientation = exifOrientation(v, i + 10) ?? orientation;
+    if (m === 0xe1 && ascii(b, i + 4, 6) === "Exif\0\0") {
+      try {
+        orientation = exifOrientation(v, i + 10) ?? orientation;
+      } catch {
+        // A damaged EXIF block must not hide the size; assume upright.
+      }
+    }
     if (isSof(m)) {
       const h = v.getUint16(i + 5);
       const w = v.getUint16(i + 7);
@@ -90,4 +101,55 @@ function webp(b: Uint8Array, v: DataView): Size | undefined {
     }
   }
   return undefined;
+}
+
+function gif(b: Uint8Array, v: DataView): Size | undefined {
+  if (ascii(b, 0, 4) !== "GIF8") return;
+  return { width: v.getUint16(6, true), height: v.getUint16(8, true) };
+}
+
+function bmp(b: Uint8Array, v: DataView): Size | undefined {
+  if (ascii(b, 0, 2) !== "BM") return;
+  if (v.getUint32(14, true) === 12)
+    return { width: v.getUint16(18, true), height: v.getUint16(20, true) };
+  // Height is negative for top-down bitmaps.
+  return {
+    width: Math.abs(v.getInt32(18, true)),
+    height: Math.abs(v.getInt32(22, true)),
+  };
+}
+
+/**
+ * Pixel count of an image whose orientation or layout `readImageSize` can't give: a WebP with
+ * an EXIF flag, or an AVIF (the largest `ispe` box). Rotation doesn't change the count, so this
+ * is enough for a size gate, not for a resize. Undefined when unknown.
+ */
+export function readImageArea(bytes: Uint8Array): number | undefined {
+  const size = readImageSize(bytes);
+  if (size) return size.width * size.height;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  try {
+    return webpArea(bytes, v) ?? avifArea(bytes, v);
+  } catch {
+    return undefined;
+  }
+}
+
+function webpArea(b: Uint8Array, v: DataView): number | undefined {
+  if (ascii(b, 0, 4) !== "RIFF" || ascii(b, 8, 4) !== "WEBP") return;
+  if (ascii(b, 12, 4) !== "VP8X") return;
+  const u24 = (at: number) => v.getUint16(at, true) + (b[at + 2]! << 16);
+  return (u24(24) + 1) * (u24(27) + 1);
+}
+
+function avifArea(b: Uint8Array, v: DataView): number | undefined {
+  if (ascii(b, 4, 4) !== "ftyp") return;
+  let max: number | undefined;
+  for (let i = 8; i + 20 <= b.length; i++) {
+    if (b[i] === 0x69 && ascii(b, i, 4) === "ispe") {
+      const area = v.getUint32(i + 8) * v.getUint32(i + 12);
+      if (max === undefined || area > max) max = area;
+    }
+  }
+  return max;
 }

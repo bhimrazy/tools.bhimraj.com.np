@@ -5,7 +5,7 @@ const DB = "tools-handoff";
 const STORE = "files";
 const KEY = "next";
 /** A file not taken within this time is dropped, so nothing lingers on a shared computer. */
-const MAX_AGE_MS = 5 * 60_000;
+const MAX_AGE_MS = 60_000;
 /** Query flag on the destination URL: a file is waiting. */
 export const HANDOFF_PARAM = "file";
 
@@ -18,23 +18,27 @@ function openHandoffDb(): Promise<IDBDatabase> {
   });
 }
 
-function runRequest<T>(
+type Entry = { file: File; at: number };
+
+/** Runs `work` on the store in one transaction and resolves with its result once it commits. */
+function inTransaction<T>(
   mode: IDBTransactionMode,
-  op: (s: IDBObjectStore) => IDBRequest<T>,
+  work: (s: IDBObjectStore, done: (value: T) => void) => void,
 ): Promise<T> {
   return openHandoffDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(STORE, mode);
-        const req = op(tx.objectStore(STORE));
+        let value!: T;
         tx.oncomplete = () => {
           db.close();
-          resolve(req.result);
+          resolve(value);
         };
-        tx.onerror = () => {
+        tx.onerror = tx.onabort = () => {
           db.close();
           reject(tx.error);
         };
+        work(tx.objectStore(STORE), (v) => (value = v));
       }),
   );
 }
@@ -42,25 +46,54 @@ function runRequest<T>(
 /** Keeps `file` for the next page. False if this browser can't (private mode, storage off). */
 export async function saveHandoff(file: File): Promise<boolean> {
   try {
-    await runRequest("readwrite", (s) => s.put({ file, at: Date.now() }, KEY));
+    await inTransaction<void>("readwrite", (s) => {
+      s.put({ file, at: Date.now() } satisfies Entry, KEY);
+    });
     return true;
   } catch {
     return false;
   }
 }
 
-/** The waiting file, removed from storage in the same step. */
+/** The waiting file, read and removed in one transaction so no other tab can read it too. */
 export async function takeHandoff(): Promise<File | undefined> {
   try {
-    const entry = await runRequest<{ file: File; at: number } | undefined>(
-      "readonly",
-      (s) => s.get(KEY),
+    const entry = await inTransaction<Entry | undefined>(
+      "readwrite",
+      (s, done) => {
+        const req = s.get(KEY);
+        req.onsuccess = () => {
+          done(req.result);
+          s.delete(KEY);
+        };
+      },
     );
-    await runRequest("readwrite", (s) => s.delete(KEY));
     if (!entry || Date.now() - entry.at > MAX_AGE_MS) return undefined;
     return entry.file;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Runs on every page load: drops a file that is stale, or that this page has no flag to take.
+ * Without it a file not taken (tab closed, script failed to load) would stay on disk.
+ */
+export async function purgeHandoff(search = location.search): Promise<void> {
+  try {
+    await inTransaction<void>("readwrite", (s) => {
+      const req = s.get(KEY);
+      req.onsuccess = () => {
+        const entry = req.result as Entry | undefined;
+        if (
+          entry &&
+          (!isHandoffUrl(search) || Date.now() - entry.at > MAX_AGE_MS)
+        )
+          s.delete(KEY);
+      };
+    });
+  } catch {
+    // Storage off or private mode: nothing was saved either.
   }
 }
 
