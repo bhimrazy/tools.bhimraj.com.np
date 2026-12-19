@@ -9,6 +9,7 @@ test("the sitemap lists home, the tool and every form page, once", () => {
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   expect(locs).toContain("https://example.test/");
   expect(locs).toContain("https://example.test/compress-image");
+  expect(locs).toContain("https://example.test/forms");
   for (const p of presets)
     expect(locs).toContain(`https://example.test${formPath(p)}`);
   expect(new Set(locs).size).toBe(locs.length);

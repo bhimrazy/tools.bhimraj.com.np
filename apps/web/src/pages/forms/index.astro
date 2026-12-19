@@ -1,0 +1,56 @@
+---
+// Devanagari and Bengali faces: the browser fetches a file only when its script appears (unicode-range).
+import "@fontsource-variable/noto-sans-devanagari/wght.css";
+import "@fontsource-variable/noto-sans-bengali/wght.css";
+import { formsIndexPath, groupByCountry, groupByForm } from "@tools/presets";
+import FormRow from "../../components/FormRow.astro";
+import Base from "../../layouts/Base.astro";
+import { countryName, getNativeCountry } from "../../lib/format";
+
+const groups = [...groupByCountry()];
+---
+
+<Base
+  title="Photo and signature sizes for online forms"
+  description="Exact photo and signature size rules for exam, job and visa forms in Nepal, the US and Bangladesh, each with its source and check date."
+  path={formsIndexPath}
+  section="forms"
+>
+  <nav aria-label="Breadcrumb" class="-mt-3 mb-0.5 text-[13px] text-muted-foreground">
+    <ol class="flex flex-wrap items-center gap-1.5">
+      <li class="flex items-center gap-1.5">
+        <a href="/" class="inline-flex min-h-11 items-center text-muted-foreground hover:text-ink">Home</a>
+        <span aria-hidden="true">/</span>
+      </li>
+      <li><span aria-current="page" class="text-ink-2">Forms</span></li>
+    </ol>
+  </nav>
+  <h1 class="t-h1">Photo and signature sizes for online forms</h1>
+  <p class="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-2 md:mb-8 md:text-[17px]">
+    Each rule below comes from the form's own notice and shows its source. A rule is marked Checked with a date only
+    after we compare it with the official page; until then it says so. Pick a form to make your files the right size,
+    on this device.
+  </p>
+  <div class="grid gap-6">
+    {
+      groups.map(([country, list]) => {
+        const native = getNativeCountry(country);
+        return (
+          <section aria-labelledby={`c-${country}`} class="grid gap-2">
+            <h2 id={`c-${country}`} class="flex items-baseline gap-2 text-[15px] font-[650]">
+              {countryName(country)}
+              {native && (
+                <span class:list={["text-sm font-normal text-muted-foreground", native.script]} lang={native.lang}>
+                  {native.name}
+                </span>
+              )}
+            </h2>
+            {[...groupByForm(list).values()].map((uploads) => (
+              <FormRow uploads={uploads} />
+            ))}
+          </section>
+        );
+      })
+    }
+  </div>
+</Base>
