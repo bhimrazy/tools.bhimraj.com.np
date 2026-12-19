@@ -21,7 +21,12 @@ test("every request stays on the site origin, including a full compress run", as
       offSite.push(url);
     }
   };
-  page.context().on("request", (r) => check(r.url()));
+  // The context sees the worker's own requests too (request.serviceWorker()).
+  let fromWorker = 0;
+  page.context().on("request", (r) => {
+    if (r.serviceWorker()) fromWorker++;
+    check(r.url());
+  });
 
   for (const path of [
     "/",
@@ -40,5 +45,7 @@ test("every request stays on the site origin, including a full compress run", as
   await pickFile(page, photo);
   await downloadResult(page, testInfo);
 
+  // The worker precached the shell during the run, so its requests were observed, not skipped.
+  await expect.poll(() => fromWorker, { timeout: 20_000 }).toBeGreaterThan(0);
   expect(offSite).toEqual([]);
 });

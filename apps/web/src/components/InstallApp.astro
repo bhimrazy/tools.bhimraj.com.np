@@ -1,0 +1,40 @@
+---
+// "Install app" control, the one-time Add to Home Screen hint and the "Update ready" bar. Every
+// part starts hidden and is shown by src/islands/pwa.ts, so a browser that can't install, or an
+// installed app, sees nothing. Plain markup on purpose: no React on a page that only needs a button.
+import Download from "lucide-react/icons/download";
+import Share from "lucide-react/icons/share";
+import { cn } from "cn";
+import { buttonVariants } from "./ui/button";
+
+const panel =
+  "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 mx-auto grid max-w-[28rem] gap-3 rounded-xl border border-line bg-card p-4 text-ink shadow-e2";
+---
+
+<button
+  type="button"
+  data-pwa-install
+  hidden
+  class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-on-band shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-on-band)_30%,transparent)] hover:bg-on-band/10 md:min-h-9"
+>
+  <Download aria-hidden="true" className="size-4" strokeWidth={2} />
+  Install app
+</button>
+
+<section data-pwa-hint hidden aria-labelledby="pwa-hint-title" class={panel}>
+  <h2 id="pwa-hint-title" class="text-[15px] font-semibold">Put Tools on your Home Screen</h2>
+  <ol data-pwa-hint-steps class="grid list-decimal gap-1.5 pl-5 text-sm text-ink-2">
+    <li>Tap Share <Share aria-hidden="true" className="inline size-4 align-text-bottom" strokeWidth={2} />. If you don't see it, tap ••• first.</li>
+    <li>Tap <strong class="font-semibold text-ink">Add to Home Screen</strong>, then <strong class="font-semibold text-ink">Add</strong>.</li>
+  </ol>
+  <p data-pwa-hint-other hidden class="text-sm text-ink-2">Open this page in Safari to add it to your Home Screen.</p>
+  <button type="button" data-pwa-hint-close class={cn(buttonVariants({ variant: "outline", size: "sm" }), "justify-self-start")}>
+    Got it
+  </button>
+</section>
+
+<div data-pwa-update hidden role="status" class={cn(panel, "grid-cols-[1fr_auto_auto] items-center")}>
+  <p class="text-sm font-medium">Update ready</p>
+  <button type="button" data-pwa-later class={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>Later</button>
+  <button type="button" data-pwa-reload class={cn(buttonVariants({ size: "sm" }))}>Reload</button>
+</div>

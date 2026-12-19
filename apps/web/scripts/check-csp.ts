@@ -25,6 +25,18 @@ for (const f of files) {
     if (n) problems.push(`${f}: ${n} × ${name}`);
   }
 }
+// The worker may only touch this origin: no absolute URL, no imported scripts.
+for (const name of ["sw.js", "sw-kill.js"]) {
+  const sw = Bun.file(dist + name);
+  if (!(await sw.exists())) {
+    problems.push(`${name}: missing from dist`);
+    continue;
+  }
+  const code = await sw.text();
+  if (/https?:\/\//i.test(code))
+    problems.push(`${name}: contains an absolute URL`);
+  if (/importScripts/.test(code)) problems.push(`${name}: uses importScripts`);
+}
 if (!files.length) problems.push("no HTML in dist; run the build first");
 if (problems.length) {
   console.error(`CSP check failed:\n  ${problems.join("\n  ")}`);
