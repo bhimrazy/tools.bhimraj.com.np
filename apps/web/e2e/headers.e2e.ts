@@ -22,6 +22,10 @@ test("pages, the 404 page and assets carry vercel.json's security headers", asyn
   const csp = home.headers()["content-security-policy"];
   expect(csp).toContain("connect-src 'self'");
   expect(csp).toContain("script-src 'self';");
+  // The camera is allowed for our own pages only; the microphone never.
+  const policy = home.headers()["permissions-policy"];
+  expect(policy).toContain("camera=(self)");
+  expect(policy).toContain("microphone=()");
   const cached = await request.get(await asset);
   expect(cached.headers()["cache-control"]).toContain("immutable");
 });
