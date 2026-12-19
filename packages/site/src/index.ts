@@ -1,6 +1,6 @@
 import { DEFAULT_SITE_ORIGIN } from "./origin";
 
-export { DEFAULT_SITE_ORIGIN } from "./origin";
+export { AUTHOR_URL, DEFAULT_SITE_ORIGIN } from "./origin";
 export { NEW_ISSUE_URL, REPO_URL, reportRuleUrl } from "./links";
 
 export interface Alternate {

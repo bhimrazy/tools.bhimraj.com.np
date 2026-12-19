@@ -16,9 +16,33 @@ The Vercel project is `tools`: root directory `apps/web`, framework Astro, insta
 ## Headers and URLs
 
 `apps/web/vercel.json` holds the CSP, the other security headers, immutable caching for `/_astro/*`,
+`no-cache` for the service worker files (see [ADR 0007](adr/0007-service-worker.md)),
 `cleanUrls` and `trailingSlash: false`. Change headers there only. `bun run build` fails if the
 CSP loses a required directive, and the e2e suite runs against `apps/web/scripts/serve-dist.ts`,
 which applies the same file. `bun run --filter @tools/web preview` serves the build the same way.
+
+## Service worker kill switch
+
+If a broken worker ever ships, replace it without waiting for anyone to clear site data. Roll back
+by promoting the previous deployment if that is enough; otherwise deploy the kill switch from `main`:
+
+1. Actions → **Vercel Production** → Run workflow on `main` with **Ship the service worker kill
+   switch** ticked. Only that input turns it on, for the build step only; a normal deploy fails
+   if `sw.js` equals the kill worker, so a stale `SW_KILL` in the Vercel project can't keep it
+   on. Locally,
+   `SW_KILL=1 bun run build` does the same (only the value `1` counts). `dist/sw.js` is then the kill
+   worker (`apps/web/src/sw/kill.ts`): the browser's next update check installs it, it deletes every
+   cache, unregisters itself and reloads open pages. `/sw.js` is served `no-cache`, so this reaches
+   browsers at their next visit.
+2. Check: `curl -s https://<host>/sw.js` is the short worker with no `fetch` listener, and a browser
+   that had the old worker shows no worker and no `tools-shell-*` cache in DevTools → Application.
+3. The kill lasts only until the next normal deploy ships: any push to `main` that deploys without
+   the input puts the normal worker back. Until the fix lands, run **Vercel Production** with the
+   input on after each such deploy. The pages still register `/sw.js`, which re-runs the kill worker
+   once per visit. When the worker is fixed, run **Vercel Production** without the input, or remove
+   `registerServiceWorker` in `src/islands/pwa.ts`.
+
+`e2e/sw.e2e.ts` covers the kill worker (`/sw-kill.js` holds the same code).
 
 ## Environments and secrets
 

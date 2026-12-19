@@ -1,14 +1,16 @@
 ---
 import { formPath, formsIndexPath, groupByForm } from "@tools/presets";
-import { absoluteUrl, NEW_ISSUE_URL, REPO_URL } from "@tools/site";
+import { absoluteUrl, AUTHOR_URL, NEW_ISSUE_URL, REPO_URL } from "@tools/site";
 import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
 import Search from "lucide-react/icons/search";
 import Smartphone from "lucide-react/icons/smartphone";
 import Sun from "lucide-react/icons/sun";
 import { Lockup } from "../components/brand/Mark";
+import InstallApp from "../components/InstallApp.astro";
 import { getFormName } from "../lib/form-name";
 import { guidesIndexPath } from "../lib/guides";
+import { startupImages } from "../lib/ios-splash";
 import "../styles/global.css";
 
 interface Props {
@@ -57,6 +59,10 @@ const nav = [
     <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tools" />
+    {startupImages.map((i) => <link rel="apple-touch-startup-image" href={i.href} media={i.media} />)}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Tools by Bhimraj" />
     <meta property="og:title" content={fullTitle} />
@@ -147,6 +153,7 @@ const nav = [
               <Smartphone aria-hidden="true" className="size-4" strokeWidth={2} />
               Files stay on this device
             </p>
+            <InstallApp />
             <div
               role="radiogroup"
               aria-label="Theme"
@@ -172,8 +179,14 @@ const nav = [
               }
             </div>
           </div>
+          <p class="w-full text-[13px] text-on-band-muted">
+            A product by&nbsp;<a href={AUTHOR_URL} class="inline-block py-2 font-semibold text-on-band underline-offset-2 hover:underline">Bhimraj Yadav</a>
+          </p>
         </div>
       </div>
     </footer>
+    <script>
+      import "../islands/pwa";
+    </script>
   </body>
 </html>
