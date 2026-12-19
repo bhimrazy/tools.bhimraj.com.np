@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && bun scripts/build-sw.ts && bun scripts/check-csp.ts",
+    "build": "astro build && bun scripts/build-sw.ts && bun scripts/check-csp.ts && bun scripts/check-size.ts",
     "check:csp": "bun scripts/check-csp.ts",
+    "check:size": "bun scripts/check-size.ts",
     "preview": "bun scripts/serve-dist.ts",
     "typecheck": "astro check",
     "e2e": "playwright test"
