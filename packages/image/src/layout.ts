@@ -17,17 +17,36 @@ export interface SizeOptions {
   width?: number;
   height?: number;
   fit?: "cover" | "contain";
+  /** Cover only: the part of the source to keep, as fractions (0–1). Default: centred, as large as the source allows. */
+  crop?: Rect;
 }
 
 const px = (n: number) => Math.max(1, Math.round(n));
+const clamp = (n: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, n));
+
+/** A crop given as fractions of the source, in whole source pixels and inside it. */
+export function toSourceRect(crop: Rect, srcW: number, srcH: number): Rect {
+  const w = clamp(px(crop.w * srcW), 1, srcW);
+  const h = clamp(px(crop.h * srcH), 1, srcH);
+  return {
+    x: clamp(Math.round(crop.x * srcW), 0, srcW - w),
+    y: clamp(Math.round(crop.y * srcH), 0, srcH - h),
+    w,
+    h,
+  };
+}
 
 export function computeLayout(
   srcW: number,
   srcH: number,
-  { width, height, fit = "cover" }: SizeOptions,
+  { width, height, fit = "cover", crop }: SizeOptions,
 ): Layout {
   const full = { x: 0, y: 0, w: srcW, h: srcH };
   if (width && height) {
+    const dst = { x: 0, y: 0, w: width, h: height };
+    if (fit === "cover" && crop)
+      return { width, height, src: toSourceRect(crop, srcW, srcH), dst };
     if (fit === "cover") {
       const k = Math.max(width / srcW, height / srcH);
       const w = Math.min(srcW, px(width / k));
@@ -38,7 +57,7 @@ export function computeLayout(
         w,
         h,
       };
-      return { width, height, src, dst: { x: 0, y: 0, w: width, h: height } };
+      return { width, height, src, dst };
     }
     const k = Math.min(width / srcW, height / srcH);
     const w = Math.min(width, px(srcW * k));
@@ -113,4 +132,47 @@ export function capLayout(l: Layout, maxPixels: number): Layout {
   return area <= maxPixels
     ? l
     : scaleLayout(l, Math.sqrt(maxPixels / area), Math.floor);
+}
+
+/** Same aspect, longest side ≤ maxSide. Floors, like capSize. */
+export function capSide(
+  width: number,
+  height: number,
+  maxSide: number,
+): { width: number; height: number } {
+  const k = maxSide / Math.max(width, height);
+  if (k >= 1) return { width, height };
+  return {
+    width: Math.max(1, Math.floor(width * k)),
+    height: Math.max(1, Math.floor(height * k)),
+  };
+}
+
+/** The size a source decodes to: at most `budget` pixels and `maxSide` on its longest side. */
+export function getDecodeSize(
+  width: number,
+  height: number,
+  budget: number,
+  maxSide = Infinity,
+): { width: number; height: number } {
+  const byArea = capSize(width, height, budget);
+  return capSide(byArea.width, byArea.height, maxSide);
+}
+
+/** Where an output came from: `src` in fractions of the source, `dst` in fractions of the output. */
+export function toRegion(
+  l: Layout,
+  srcW: number,
+  srcH: number,
+): { src: Rect; dst: Rect } {
+  const { src, dst } = l;
+  return {
+    src: { x: src.x / srcW, y: src.y / srcH, w: src.w / srcW, h: src.h / srcH },
+    dst: {
+      x: dst.x / l.width,
+      y: dst.y / l.height,
+      w: dst.w / l.width,
+      h: dst.h / l.height,
+    },
+  };
 }

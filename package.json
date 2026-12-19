@@ -3,7 +3,7 @@
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "workspaces": {
     "packages": [
       "apps/*",
@@ -13,7 +13,7 @@
     "catalog": {
       "typescript": "6.0.3",
       "zod": "4.6.7",
-      "@types/bun": "1.4.4",
+      "@types/bun": "1.5.0",
       "vite": "8.3.7",
       "react": "19.3.1",
       "react-dom": "19.3.1",
@@ -28,7 +28,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "check:host": "bun scripts/check-host.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "verify": "bun fmt --check && bun run check:host && bun audit --audit-level=high && bun run typecheck && bun test && bun run build",
+    "verify": "bun fmt --check && bun lint && bun run check:host && bun audit --audit-level=high && bun run typecheck && bun test && bun run build",
     "e2e": "bun run --filter @tools/web e2e",
     "bench": "bun run --filter @tools/bench bench"
   },

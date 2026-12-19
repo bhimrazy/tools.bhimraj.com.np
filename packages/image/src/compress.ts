@@ -1,17 +1,24 @@
 import { ImageError } from "./errors";
-import type { CompressOptions, CompressResult, OutputFormat } from "./index";
+import type {
+  CompressOptions,
+  CompressResult,
+  ImagePreview,
+  OutputFormat,
+} from "./index";
 import {
   capLayout,
   capSize,
   computeLayout,
+  getDecodeSize,
   MAX_CANVAS_PIXELS,
   pixelBudget,
   scaleLayout,
+  toRegion,
   type Layout,
   type Rect,
 } from "./layout";
 import { padJpeg } from "./pad";
-import { readImageArea, readImageSize } from "./image-size";
+import { readImageArea, readImageSize, type Size } from "./image-size";
 import { searchEncoding } from "./encode-search";
 
 /** 1 GiB as RGBA: no phone browser decodes this, so fail fast instead of crashing the tab. */
@@ -95,13 +102,23 @@ async function crop(
   }
 }
 
+interface Decoded {
+  bitmap: ImageBitmap;
+  /** The source's own size as displayed (EXIF orientation applied), before any capping. */
+  size: Size;
+}
+
 /**
- * Decodes at most `budget` pixels. The header gives the size up front, so large images decode
- * straight to the capped size instead of holding a full-size copy (50 MP ≈ 200 MB) first.
- * EXIF orientation is applied: `imageOrientation` is left at its default, since browsers that only
- * know the old enum reject "from-image".
+ * Decodes at most `budget` pixels, and at most `maxSide` on the longest side. The header gives the
+ * size up front, so large images decode straight to the capped size instead of holding a full-size
+ * copy (50 MP ≈ 200 MB) first. EXIF orientation is applied: `imageOrientation` is left at its
+ * default, since browsers that only know the old enum reject "from-image".
  */
-async function decode(file: Blob, budget: number): Promise<ImageBitmap> {
+async function decode(
+  file: Blob,
+  budget: number,
+  maxSide = Infinity,
+): Promise<Decoded> {
   const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
   const size = readImageSize(head);
   // Fail closed: a size we can't read could be any size, and decoding it could exhaust memory.
@@ -110,9 +127,11 @@ async function decode(file: Blob, budget: number): Promise<ImageBitmap> {
     throw new ImageError("decode_failed", "This image's size can't be read");
   if (area > MAX_SOURCE_PIXELS)
     throw new ImageError("too_many_pixels", "This image has too many pixels");
+  const target = (s: Size) => getDecodeSize(s.width, s.height, budget, maxSide);
   const capped =
-    size && size.width * size.height > budget
-      ? capSize(size.width, size.height, budget)
+    size &&
+    (target(size).width !== size.width || target(size).height !== size.height)
+      ? target(size)
       : undefined;
   let bitmap: ImageBitmap;
   try {
@@ -131,14 +150,57 @@ async function decode(file: Blob, budget: number): Promise<ImageBitmap> {
       cause: err,
     });
   }
+  const own = size ?? { width: bitmap.width, height: bitmap.height };
   // Size known only as a pixel count, or a browser that ignored the resize options.
-  const within = capSize(bitmap.width, bitmap.height, budget);
+  const within = target(bitmap);
   if (within.width === bitmap.width && within.height === bitmap.height)
-    return bitmap;
+    return { bitmap, size: own };
   try {
-    return await crop(bitmap, whole(bitmap), within.width, within.height);
+    return {
+      bitmap: await crop(bitmap, whole(bitmap), within.width, within.height),
+      size: own,
+    };
   } finally {
     bitmap.close();
+  }
+}
+
+/** Longest side of the on-screen copy: sharp on a phone screen, about 7.7 MB as RGBA. */
+export const PREVIEW_MAX_SIDE = 1600;
+
+/**
+ * A small JPEG of the image for the page to show, so the page never decodes the full-size original.
+ * Transparency is shown on white, as the saved file will be.
+ */
+export async function readPreview(
+  file: Blob,
+  maxSide = PREVIEW_MAX_SIDE,
+  signal?: AbortSignal,
+): Promise<ImagePreview> {
+  signal?.throwIfAborted();
+  if (typeof createImageBitmap === "undefined") throw unsupported();
+  const budget = pixelBudget(deviceMemory());
+  const { bitmap, size } = await decode(file, budget, maxSide);
+  let canvas: Canvas | undefined;
+  try {
+    signal?.throwIfAborted();
+    const { width, height } = bitmap;
+    canvas = render(
+      bitmap,
+      { width, height, src: whole(bitmap), dst: whole(bitmap) },
+      "#ffffff",
+    );
+    const blob = await toBlob(canvas, "image/jpeg", 0.85);
+    return {
+      blob,
+      width: size.width,
+      height: size.height,
+      previewSize: { width, height },
+      decodedSize: capSize(size.width, size.height, budget),
+    };
+  } finally {
+    bitmap.close();
+    release(canvas);
   }
 }
 
@@ -187,7 +249,10 @@ export async function compressImage(
   // Explicit dimensions are a requirement (e.g. a portal's photo size), so only free-size jobs shrink.
   const fixedSize = Boolean(width || height);
 
-  const source = await decode(file, pixelBudget(deviceMemory()));
+  const { bitmap: source } = await decode(file, pixelBudget(deviceMemory()));
+  // Read now: a closed bitmap reports 0 × 0.
+  const srcW = source.width;
+  const srcH = source.height;
   let image = source;
   let canvas: Canvas | undefined;
   try {
@@ -197,6 +262,7 @@ export async function compressImage(
         ...(width && { width }),
         ...(height && { height }),
         ...(opts.fit && { fit: opts.fit }),
+        ...(opts.crop && { crop: opts.crop }),
       }),
       MAX_CANVAS_PIXELS,
     );
@@ -211,7 +277,7 @@ export async function compressImage(
       image = await crop(source, src, dst.w, dst.h);
       source.close();
     }
-    const fitted = image;
+    const shaped = image;
 
     let canvasScale = 0;
     const draw = async (scale: number) => {
@@ -219,13 +285,13 @@ export async function compressImage(
       release(canvas);
       const layout = scaleLayout(base, scale);
       if (scale === 1) {
-        canvas = render(fitted, layout, background);
+        canvas = render(shaped, layout, background);
         // Fixed-size jobs never redraw, so the canvas is the only copy needed.
-        if (fixedSize) fitted.close();
+        if (fixedSize) shaped.close();
       } else {
         const scaled = await crop(
-          fitted,
-          whole(fitted),
+          shaped,
+          whole(shaped),
           layout.dst.w,
           layout.dst.h,
         );
@@ -291,6 +357,7 @@ export async function compressImage(
       quality: found.quality,
       format: f,
       fitsBytes: blob.size >= minBytes && blob.size <= opts.maxBytes,
+      region: toRegion(base, srcW, srcH),
     };
   } finally {
     source.close();

@@ -1,8 +1,10 @@
+import { type CompressResult, ImageError, type Size } from "@tools/image";
 import {
-  type CompressResult,
-  ImageError,
-  type ImageWorker,
-} from "@tools/image";
+  CENTRE_FRAME,
+  type CropFrame,
+  isSameFrame,
+  toCropRect,
+} from "@tools/image/crop-frame";
 import type { SizeRule } from "@tools/presets";
 import {
   type ChangeEvent,
@@ -11,19 +13,33 @@ import {
   useRef,
   useState,
 } from "react";
+import { getFrameSpace, isCropChanged } from "./crop-state";
 import { clearHandoffUrl, isHandoffUrl, takeHandoff } from "./handoff";
+import { getImageWorker } from "./image-worker";
 import { markIslandReady, takePendingFile } from "./pending-file";
 import { formatFigureKb } from "./units";
 
 export interface Original {
   name: string;
   bytes: number;
+  /** The file's own pixel size (EXIF orientation applied). */
   width: number;
   height: number;
-  url: string;
+  /** A display-size copy made in the worker (longest side ≤ 1600 px), never the file itself. */
+  previewUrl: string;
+  /** The preview's own pixel size. */
+  previewSize: Size;
+  /** The size compress jobs decode the file to on this device. */
+  decodedSize: Size;
 }
 
-export type JobResult = CompressResult & { url: string; filename: string };
+export type JobResult = CompressResult & {
+  url: string;
+  filename: string;
+  /** The crop frame it was made with; null when the rule doesn't crop to a frame. */
+  frame: CropFrame | null;
+};
+
 export type Phase = "empty" | "working" | "done" | "error";
 export interface Failure {
   title: string;
@@ -80,15 +96,6 @@ function toStem(name: string): string {
   return base.slice(0, 40) || "image";
 }
 
-async function readDimensions(
-  url: string,
-): Promise<{ width: number; height: number }> {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  return { width: img.naturalWidth, height: img.naturalHeight };
-}
-
 interface JobOptions {
   /** The file input's id; also the key for a file caught before the code loaded. */
   inputId: string;
@@ -112,14 +119,14 @@ export function useCompressJob({
 }: JobOptions) {
   const [file, setFile] = useState<File | null>(null);
   const [original, setOriginal] = useState<Original | null>(null);
-  const [result, setResultState] = useState<JobResult | null>(null);
+  const [made, setMade] = useState<JobResult | null>(null);
+  const [frame, setFrame] = useState<CropFrame>(CENTRE_FRAME);
   const [phase, setPhase] = useState<Phase>("empty");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [dragging, setDragging] = useState(false);
   /** The rule the current file was last run with, to tell whether settings changed since. */
   const [ranWith, setRanWith] = useState<SizeRule | null>(null);
 
-  const worker = useRef<ImageWorker | null>(null);
   const job = useRef<AbortController | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -127,21 +134,27 @@ export function useCompressJob({
   const report = useRef(onResult);
   report.current = onResult;
 
-  const setResult = (r: JobResult | null) => {
-    setResultState(r);
-    report.current?.(r);
-  };
+  const space = getFrameSpace(ranWith ?? target, original?.decodedSize);
+  const cropChanged = isCropChanged(made?.frame, frame, space);
+  const result = cropChanged ? null : made;
 
+  const reported = useRef<JobResult | null>(null);
   useEffect(() => {
-    if (!result) return;
-    const { url } = result;
-    return () => URL.revokeObjectURL(url);
+    if (result === reported.current) return;
+    reported.current = result;
+    report.current?.(result);
   }, [result]);
 
   useEffect(() => {
-    if (!original) return;
-    const { url } = original;
+    if (!made) return;
+    const { url } = made;
     return () => URL.revokeObjectURL(url);
+  }, [made]);
+
+  useEffect(() => {
+    if (!original) return;
+    const { previewUrl } = original;
+    return () => URL.revokeObjectURL(previewUrl);
   }, [original]);
 
   // Tells the page's update bar (src/lib/bind-update.ts) to wait while this tool holds a file.
@@ -151,13 +164,8 @@ export function useCompressJob({
     return () => island?.removeAttribute("data-busy");
   }, [phase]);
 
-  useEffect(
-    () => () => {
-      job.current?.abort();
-      worker.current?.dispose();
-    },
-    [],
-  );
+  // The worker is shared by the page, so unmounting only stops this tool's own job.
+  useEffect(() => () => job.current?.abort(), []);
 
   // Mounted: take over from the page's loader (src/lib/load-island.ts), and take any file that
   // arrived before the code did, or one handed over from the home page.
@@ -171,6 +179,8 @@ export function useCompressJob({
       clearHandoffUrl();
       void takeHandoff().then((f) => f && run(f, opts));
     }
+    // Mount-only: later changes to the target or handlers must not re-run the handoff.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -190,43 +200,65 @@ export function useCompressJob({
     return () => document.removeEventListener("paste", onPaste);
   });
 
-  async function run(next: File, opts: SizeRule = target) {
+  /** Makes the file. A new file starts from the centre frame; `at` re-runs the same file with a moved one. */
+  async function run(next: File, opts: SizeRule = target, at?: CropFrame) {
     job.current?.abort();
     const ctrl = new AbortController();
     job.current = ctrl;
+    const isNew = !original || file !== next;
+    const useFrame = isNew ? CENTRE_FRAME : (at ?? frame);
     setFile(next);
     setRanWith(opts);
-    setResult(null);
+    setMade(null);
+    if (isNew) {
+      // Until the new preview arrives, nothing of the previous photo (image, name, frame) is shown,
+      // so a drag meant for it can't land on this one.
+      setOriginal(null);
+      setFrame(CENTRE_FRAME);
+    }
     setFailure(null);
     setPhase("working");
 
     try {
-      if (!original || file !== next) {
-        const url = URL.createObjectURL(next);
-        const dims = await readDimensions(url).catch((cause: unknown) => {
-          URL.revokeObjectURL(url);
-          throw new ImageError(
-            "decode_failed",
-            "This file couldn't be decoded",
-            {
-              cause,
-            },
-          );
-        });
-        if (ctrl.signal.aborted) return URL.revokeObjectURL(url);
-        setOriginal({ name: next.name, bytes: next.size, url, ...dims });
+      const images = await getImageWorker();
+      let source = original;
+      if (isNew) {
+        // The page shows a copy the worker made at display size; it never decodes the original.
+        const preview = await images.preview(next, ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        source = {
+          name: next.name,
+          bytes: next.size,
+          width: preview.width,
+          height: preview.height,
+          previewUrl: URL.createObjectURL(preview.blob),
+          previewSize: preview.previewSize,
+          decodedSize: preview.decodedSize,
+        };
+        setOriginal(source);
       }
 
-      if (!worker.current) {
-        const { createImageWorker } = await import("@tools/image");
-        worker.current = createImageWorker();
-      }
-      const out = await worker.current.compress(next, opts, ctrl.signal);
+      const frameSpace = getFrameSpace(opts, source?.decodedSize);
+      // The centre frame is today's centre crop, so it sends no crop at all.
+      const crop =
+        frameSpace && !isSameFrame(useFrame, CENTRE_FRAME)
+          ? toCropRect(useFrame, frameSpace)
+          : undefined;
+      const out = await images.compress(
+        next,
+        crop ? { ...opts, crop } : opts,
+        ctrl.signal,
+      );
       if (ctrl.signal.aborted) return;
 
       const ext = out.format === "image/webp" ? "webp" : "jpg";
       const filename = `${toStem(next.name)}-${out.width}x${out.height}-${formatFigureKb(out.bytes, out.fitsBytes)}kb.${ext}`;
-      setResult({ ...out, url: URL.createObjectURL(out.blob), filename });
+      setMade({
+        ...out,
+        url: URL.createObjectURL(out.blob),
+        filename,
+        frame: frameSpace ? useFrame : null,
+      });
       setPhase("done");
       requestAnimationFrame(() => resultHeading.current?.focus());
     } catch (err) {
@@ -241,11 +273,17 @@ export function useCompressJob({
     }
   }
 
+  /** "Use this crop": makes the file again from the frame as it is now. */
+  const applyCrop = () => {
+    if (file && ranWith) void run(file, ranWith, frame);
+  };
+
   const focusPicker = () =>
     requestAnimationFrame(() => fileInput.current?.focus());
 
   const cancel = () => {
     job.current?.abort();
+    setFrame(CENTRE_FRAME);
     setOriginal(null);
     setFile(null);
     setPhase("empty");
@@ -253,7 +291,8 @@ export function useCompressJob({
   };
 
   const reset = () => {
-    setResult(null);
+    setMade(null);
+    setFrame(CENTRE_FRAME);
     setOriginal(null);
     setFile(null);
     setPhase("empty");
@@ -289,6 +328,11 @@ export function useCompressJob({
     original,
     result,
     phase,
+    frame,
+    setFrame,
+    space,
+    cropChanged,
+    applyCrop,
     failure,
     dragging,
     run,

@@ -24,11 +24,14 @@ Read `README.md` for the layout and `docs/adr/` for decisions before changing st
 
 ## Conventions
 
-- Bun built-ins only: `bun fmt`, `bun check`, `bun test`, `bun run --filter`.
-  No Biome, ESLint, Prettier, Turbo or Vitest.
+- Bun built-ins only: `bun fmt`, `bun lint`, `bun check`, `bun test`, `bun run --filter`.
+  No Biome, ESLint, Prettier, Turbo or Vitest. `astro check` type-checks `.astro` files; `bun fmt` and
+  `bun lint` skip them. No package script may be named `fmt`, `lint` or `check`.
 - Packages are source-only TypeScript (`exports` point at `src/`), scope `@tools/*`.
 - Exact versions; shared ones go in the root `workspaces.catalog`. `bunfig.toml`
-  refuses releases younger than 7 days; don't bypass it.
+  refuses releases younger than 7 days; don't bypass it. The only exception is an exact-version
+  `minimumReleaseAgeExcludes` entry the owner approves, with its date and removal date in a comment beside it
+  (Bun 1.5.0's types, approved 2026-12-19, remove after 2026-12-26).
 - CI actions are pinned to full commit SHAs with a version comment.
 - Rust/WASM only for a measured hot path; see `docs/adr/0004-rust-wasm.md`.
 - UI: React islands hydrated by our own module, never `client:*` (CSP); shadcn/ui on Base UI

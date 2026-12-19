@@ -1,0 +1,47 @@
+---
+import { getCollection } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { formatDate } from "../../lib/format";
+import { guidePath, guidesIndexPath, toIsoDate } from "../../lib/guides";
+
+const guides = (await getCollection("guides")).sort(
+  (a, b) => b.data.updatedAt.getTime() - a.data.updatedAt.getTime(),
+);
+---
+
+<Base
+  title="Guides for photo and signature uploads"
+  description="Plain guides to the photo and signature rules on exam and job portals, each with its sources and the date we checked them."
+  path={guidesIndexPath}
+>
+  <nav aria-label="Breadcrumb" class="-mt-3 mb-0.5 text-[13px] text-muted-foreground">
+    <ol class="flex flex-wrap items-center gap-1.5">
+      <li class="flex items-center gap-1.5">
+        <a href="/" class="inline-flex min-h-11 items-center text-muted-foreground hover:text-ink">Home</a>
+        <span aria-hidden="true">/</span>
+      </li>
+      <li><span aria-current="page" class="text-ink-2">Guides</span></li>
+    </ol>
+  </nav>
+  <h1 class="t-h1">Guides for photo and signature uploads</h1>
+  <p class="mt-2 mb-6 max-w-[60ch] text-[15px] text-ink-2 md:mb-8 md:text-[17px]">
+    What each portal asks for and what its error messages mean. Every guide lists its sources and the date we read them.
+  </p>
+  <ul class="grid gap-3">
+    {
+      guides.map((g) => (
+        <li>
+          <a
+            href={guidePath(g.id)}
+            data-guide-path
+            class="block rounded-lg border border-line bg-card p-4 no-underline hover:border-line-strong"
+          >
+            <span class="t-h3 block text-ink">{g.data.title}</span>
+            <span class="mt-1 block text-[15px] text-ink-2">{g.data.description}</span>
+            <span class="mt-2 block text-[13px] text-muted-foreground">Updated {formatDate(toIsoDate(g.data.updatedAt))}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Base>

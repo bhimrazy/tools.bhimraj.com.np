@@ -9,6 +9,7 @@ import Sun from "lucide-react/icons/sun";
 import { Lockup } from "../components/brand/Mark";
 import InstallApp from "../components/InstallApp.astro";
 import { getFormName } from "../lib/form-name";
+import { guidesIndexPath } from "../lib/guides";
 import { startupImages } from "../lib/ios-splash";
 import "../styles/global.css";
 
@@ -54,8 +55,9 @@ const nav = [
     <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <script is:inline src="/theme.js"></script>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" sizes="any" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -132,6 +134,7 @@ const nav = [
           <h2 class="mb-1.5 text-[13px] font-[650]">Tools</h2>
           <a href="/compress-image" class={footLink}>Compress to KB</a>
           <a href="/compress-image#custom" class={footLink}>Enter your own size rule</a>
+          <a href={guidesIndexPath} class={footLink}>Guides</a>
         </div>
         <div>
           <h2 class="mb-1.5 text-[13px] font-[650]">About</h2>

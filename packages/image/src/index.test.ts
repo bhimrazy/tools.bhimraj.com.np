@@ -140,24 +140,92 @@ describe("watchdog", () => {
 
 test("abort and dispose reject with AbortError", async () => {
   const { image } = fakeImageWorker();
-  expect(image.compress(file, opts, AbortSignal.abort())).rejects.toMatchObject(
-    { name: "AbortError" },
-  );
+  await expect(
+    image.compress(file, opts, AbortSignal.abort()),
+  ).rejects.toMatchObject({ name: "AbortError" });
 
   const ctrl = new AbortController();
   const running = image.compress(file, opts);
   const queued = image.compress(file, opts, ctrl.signal);
   const pending = image.compress(file, opts);
   ctrl.abort();
-  expect(queued).rejects.toMatchObject({ name: "AbortError" });
+  const queuedAborted = expect(queued).rejects.toMatchObject({
+    name: "AbortError",
+  });
   image.dispose();
-  expect(running).rejects.toMatchObject({
-    name: "AbortError",
-    code: "aborted",
+  await Promise.all([
+    queuedAborted,
+    expect(running).rejects.toMatchObject({
+      name: "AbortError",
+      code: "aborted",
+    }),
+    expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+      code: "aborted",
+    }),
+  ]);
+});
+
+test("a preview and a compress job share the queue, one at a time", async () => {
+  const preview = {
+    blob: file,
+    width: 4000,
+    height: 3000,
+    previewSize: { width: 1600, height: 1200 },
+    decodedSize: { width: 4000, height: 3000 },
+  };
+  const { image, workers } = fakeImageWorker();
+  const w = () => workers[0]!;
+  const shown = image.preview(file);
+  const made = image.compress(file, opts);
+  await settle();
+  // Only the preview is posted until it answers.
+  expect(w().posted).toEqual([{ id: 1, file, preview: true }]);
+  w().onmessage?.({
+    data: { id: 1, ok: true, result: preview },
+  } as MessageEvent);
+  expect(await shown).toEqual(preview);
+  await settle();
+  expect(w().posted[1]).toEqual({ id: 2, file, options: opts });
+  w().onmessage?.({ data: { id: 2, ok: true, result } } as MessageEvent);
+  expect(await made).toBe(result);
+  image.dispose();
+});
+
+describe("preview abort", () => {
+  test("a queued preview is dropped without reaching the worker", async () => {
+    const { image, workers } = fakeImageWorker();
+    const running = image.compress(file, opts);
+    const ctrl = new AbortController();
+    const queued = image.preview(file, ctrl.signal);
+    ctrl.abort();
+    await expect(queued).rejects.toMatchObject({ name: "AbortError" });
+    await settle();
+    expect(workers[0]!.posted.map((m) => m.id)).toEqual([1]);
+    image.dispose();
+    await running.catch(() => {});
   });
-  expect(pending).rejects.toMatchObject({
-    name: "AbortError",
-    code: "aborted",
+
+  test("a running preview is cancelled in the worker and frees the slot", async () => {
+    const { image, workers } = fakeImageWorker((msg) =>
+      "cancel" in msg
+        ? { id: msg.id, ok: false, code: "aborted", message: "stopped" }
+        : "preview" in msg
+          ? undefined
+          : { id: msg.id, ok: true, result },
+    );
+    const ctrl = new AbortController();
+    const shown = image.preview(file, ctrl.signal);
+    const next = image.compress(file, opts);
+    await settle();
+    ctrl.abort();
+    await expect(shown).rejects.toMatchObject({ name: "AbortError" });
+    expect(await next).toBe(result);
+    expect(workers[0]!.posted).toEqual([
+      { id: 1, file, preview: true },
+      { id: 1, cancel: true },
+      { id: 2, file, options: opts },
+    ]);
+    image.dispose();
   });
-  await Promise.allSettled([running, queued, pending]);
 });
