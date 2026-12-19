@@ -8,6 +8,7 @@ import Smartphone from "lucide-react/icons/smartphone";
 import Sun from "lucide-react/icons/sun";
 import { Lockup } from "../components/brand/Mark";
 import { getFormName } from "../lib/form-name";
+import { guidesIndexPath } from "../lib/guides";
 import "../styles/global.css";
 
 interface Props {
@@ -127,6 +128,7 @@ const nav = [
           <h2 class="mb-1.5 text-[13px] font-[650]">Tools</h2>
           <a href="/compress-image" class={footLink}>Compress to KB</a>
           <a href="/compress-image#custom" class={footLink}>Enter your own size rule</a>
+          <a href={guidesIndexPath} class={footLink}>Guides</a>
         </div>
         <div>
           <h2 class="mb-1.5 text-[13px] font-[650]">About</h2>
