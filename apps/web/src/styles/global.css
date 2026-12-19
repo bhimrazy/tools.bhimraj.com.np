@@ -239,6 +239,12 @@
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 64px;
   }
+  /* Phones: the sticky action bar (about 72px plus the safe area) never covers what has focus. */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+  }
 
   body {
     line-height: 1.5;
@@ -255,9 +261,20 @@
     outline: none;
   }
 
+  /* Links in text are underlined; rows, nav and buttons opt out with `no-underline`. */
   a {
     color: var(--color-accent-ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
     text-underline-offset: 3px;
+  }
+
+  /* One disclosure style: a lucide chevron in the summary, never the native marker. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
   }
 
   ::placeholder {
@@ -401,6 +418,15 @@
     stroke: var(--color-on-band);
   }
 
+  /* Phones: the file input the action bar's label opens is reachable by keyboard, but the label in
+     the slot is hidden there, so the input's focus ring is drawn on the bar's button. */
+  @media (width < 48rem) {
+    [data-island]:has(input[data-bar-target]:focus-visible) [data-bar-action] {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+  }
+
   /* Status: glyph and word, always. */
   .st {
     display: inline-flex;
@@ -474,7 +500,6 @@
   }
   .sil-frame .f {
     stroke-width: 1.25;
-    stroke-dasharray: 4 3;
   }
   .sil-frame text {
     fill: var(--color-muted-foreground);

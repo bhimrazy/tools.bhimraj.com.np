@@ -10,13 +10,19 @@ import Base from "../layouts/Base.astro";
   path="/compress-image"
   section="image"
 >
-  <nav aria-label="Breadcrumb" class="-mt-3 mb-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
-    <a href="/" class="inline-flex min-h-11 items-center text-muted-foreground no-underline hover:text-ink hover:underline">Home</a><span aria-hidden="true">/</span>
-    <span>Image tools</span><span aria-hidden="true">/</span><span>Compress to KB</span>
+  <nav aria-label="Breadcrumb" class="-mt-3 mb-0.5 text-[13px] text-muted-foreground">
+    <ol class="flex flex-wrap items-center gap-1.5">
+      <li class="flex items-center gap-1.5">
+        <a href="/" class="inline-flex min-h-11 items-center text-muted-foreground hover:text-ink">Home</a>
+        <span aria-hidden="true">/</span>
+      </li>
+      <li><span aria-current="page" class="text-ink-2">Compress to KB</span></li>
+    </ol>
   </nav>
-  <h1 class="t-h1">Compress an image to a size in KB</h1>
-  <p class="mt-2 mb-4 flex flex-wrap gap-x-2.5 gap-y-1 text-[13px] text-muted-foreground md:mb-5">
-    <span>Free</span><span aria-hidden="true">·</span><span>Your image stays on this device</span>
+  <h1 class="t-h1">Compress to KB</h1>
+  <p class="mt-2 mb-5 max-w-[60ch] text-[15px] text-ink-2 md:mb-7 md:text-[17px]">
+    For any form that gives a size limit in KB, and a width and height if it asks for one. Free, and your image stays
+    on this device.
   </p>
 
   <CompressIsland />
@@ -38,7 +44,7 @@ import Base from "../layouts/Base.astro";
       ],
       [
         "What do width and height do?",
-        "Leave them empty to keep the shape of your image. Set both to crop it to that exact size from the centre, which most forms expect.",
+        "Leave them empty to keep the shape of your image. Set both to crop it to that exact size from the centre, which most forms expect. To reach a small limit, we may also make the image fewer pixels wide, and we say so.",
       ],
       ["Is my photo uploaded?", "No. It stays on this device. Your browser does all the work."],
     ]}
