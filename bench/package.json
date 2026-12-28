@@ -13,7 +13,7 @@
     "@tools/presets": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.0",
+    "@playwright/test": "1.66.1",
     "@tools/tsconfig": "workspace:*",
     "@types/bun": "catalog:",
     "vite": "catalog:"
